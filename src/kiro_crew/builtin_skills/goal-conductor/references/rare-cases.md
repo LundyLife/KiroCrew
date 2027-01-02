@@ -1,7 +1,12 @@
 # Rare cases in verification
 
-Read this before you act on an item flagged `pending_overdue`, and before you
-settle a `human_approval` item.
+Read this before you act on an item flagged `pending_overdue`, before you settle
+a `human_approval` item, and before you count a `done` for one step of a longer
+item.
+
+In the core's Needs-human checklist, a `human_approval` item skips steps 1 and
+2: its acceptance IS a person's answer, so it is always asked (step 3 still
+parks it alone). A `pending_overdue` item is never asked: its default is below.
 
 ## A `pending` acceptance has a budget
 
@@ -12,3 +17,10 @@ An item whose `pending_overdue` flag is true has read `pending` for 24 hours on 
 The evaluator answers `pending` for it forever, so the answer comes from the user. In a turn nobody typed (it opens with `[auto-nudge cycle`, `[work-ledger wake]`, `[sent by session` or `[headless run`, or a cron fired it), never call `ask_question`: record the ask with `work_ask_record`, put it in `needs_you` or an `[OPTIONS:]` reply, keep patrolling the other items, and record the verdict in the turn the user answers. In a turn the user typed, ask with `ask_question`. That call BLOCKS until the user responds and returns the answers as its tool result, so your turn does not end and no later patrol cycle has to pick the answer up: read the result and record the verdict in the same turn. Nothing else runs in this session meanwhile, so keep patrol work out of the turn that asks. The card waits up to 30 minutes; if the result says it expired, was dismissed, or that the user replied in chat instead, act on that outcome (re-ask, or read their next message) rather than inventing an answer.
 
 A result saying the card was withdrawn (dashboard restarted, tab reset) is not an answer: re-issue it.
+
+## A `done` for one step of a longer item
+
+A `done` whose report (`reported.summary` beside its verdict) says it finished
+the current step, on an item whose own acceptance is a later step (a debate
+round file before the final file), is not a failed attempt: do not count it in
+`fails` or reject it; send that worker the next step.
