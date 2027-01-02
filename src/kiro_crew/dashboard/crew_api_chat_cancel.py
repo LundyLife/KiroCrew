@@ -1,8 +1,9 @@
 """``POST /v1/crew/chats/{chat_id}/cancel``: stop the running turn of one of the user's
 dashboard chats, named by its ``response_id``.
 
-The machine owner only and exactly the listed chats, with the checks of the chat's message
-route (``crew_api_chat_send``).
+The machine owner on exactly the listed chats, and an app on a turn it started in its own
+chat (``crew_api_app_chats``), with the checks of the chat's message route
+(``crew_api_chat_send``).
 
 It is the dashboard's own Stop (``turn_stop.stop_slot_turn_for_person``): an approval or a
 question the turn waits on is closed, the queue is kept and its next message then starts,

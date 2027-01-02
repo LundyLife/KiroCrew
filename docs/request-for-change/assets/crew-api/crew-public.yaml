@@ -3667,7 +3667,7 @@ paths:
       x-crew-coverage: done
       x-crew-stability: preview
       description: 'Amendment, 2026-12-15, proposed: The running turn of one of the user''s dashboard chats, as
-        Server-Sent Events of the Responses subset, for the machine owner only; no scope reads it yet. Nothing is
+        Server-Sent Events of the Responses subset, for the machine owner only, except for an app with chats:write, as said at the end. Nothing is
         stored. The stream starts with response.created and response.in_progress; the Response''s id names this
         run of the turn, and its metadata carries chat and turn, the crew-log turn number of chat.turn.started and
         chat.turn.completed. Each text segment of the reply (the text between two tool calls or approvals) is one
@@ -4331,7 +4331,7 @@ paths:
       - The dashboard's own view of a chat's queue.
       x-crew-coverage: done
       x-crew-stability: preview
-      description: 'Amendment, 2026-12-23, a refinement of the RFC amendment accepted by maintainer buluoray on 2026-12-30, as recorded in https://github.com/kirodotdev/KiroCrew/pull/62923#issuecomment-8231503090; the detail here is proposed by this change and reviewed with it: Lists the messages that wait in a chat for a later turn, in the order of the queue. For the machine owner only; no scope reaches it yet. data holds the messages sent with POST /v1/crew/chats/{chat_id}/messages, each under the id that call answered, the id crew.message_ids uses too. other_waiting counts everything else that waits there: a message typed in the dashboard, another person''s message, a report of a scheduled job or a sub-agent. The answer says nothing more of those. The list has no pages. A message a turn has taken no longer waits, also when that turn itself still waits for a free place on a Shared Crew gateway. With chats:write, an exception to "for the machine owner only", an app sees only the messages it queued; other_waiting counts the rest (amendment, 2026-12-31, a refinement of the RFC amendment accepted by maintainer buluoray on 2026-12-31, as recorded in https://github.com/kirodotdev/KiroCrew/pull/63411#issuecomment-8273555400; the detail here is proposed by this change).'
+      description: 'Amendment, 2026-12-23, a refinement of the RFC amendment accepted by maintainer buluoray on 2026-12-30, as recorded in https://github.com/kirodotdev/KiroCrew/pull/62923#issuecomment-8231503090; the detail here is proposed by this change and reviewed with it: Lists the messages that wait in a chat for a later turn, in the order of the queue. For the machine owner only, except for an app with chats:write, as said at the end. data holds the messages sent with POST /v1/crew/chats/{chat_id}/messages, each under the id that call answered, the id crew.message_ids uses too. other_waiting counts everything else that waits there: a message typed in the dashboard, another person''s message, a report of a scheduled job or a sub-agent. The answer says nothing more of those. The list has no pages. A message a turn has taken no longer waits, also when that turn itself still waits for a free place on a Shared Crew gateway. With chats:write, an exception to "for the machine owner only", an app sees only the messages it queued; other_waiting counts the rest (amendment, 2026-12-31, a refinement of the RFC amendment accepted by maintainer buluoray on 2026-12-31, as recorded in https://github.com/kirodotdev/KiroCrew/pull/63411#issuecomment-8273555400; the detail here is proposed by this change).'
   /v1/crew/chats/{chat_id}/queue/{message_id}:
     delete:
       operationId: delete_v1_crew_chats_chat_id_queue_message_id
@@ -4712,7 +4712,7 @@ paths:
       x-crew-coverage: done
       x-crew-stability: preview
       description: 'Amendment, 2026-12-23, accepted by maintainer buluoray on 2026-12-25, as recorded in https://github.com/kirodotdev/KiroCrew/pull/58448#issuecomment-8084420224, and by maintainer bolichen97 on 2026-12-27, as recorded in https://github.com/kirodotdev/KiroCrew/pull/58448#issuecomment-8137010831: Stops the running turn of one of the user''s dashboard chats, as
-        Stop in the dashboard does. For the machine owner only; no scope reaches it yet. (1) response_id names the
+        Stop in the dashboard does. For the machine owner only, except for an app with chats:write, as said at the end. (1) response_id names the
         one turn it may stop. When that turn is not the one that runs, because it ended, another one runs or none
         does, the answer is 410 response_ended, as on the chat''s stream, and nothing is stopped. A message that
         still waits in the chat has no response_id, so this route cannot stop it. A chat the list does not show the

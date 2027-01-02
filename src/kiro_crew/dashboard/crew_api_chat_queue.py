@@ -1,5 +1,6 @@
 """The messages that wait in one of the user's dashboard chats: list them, take one back,
-run one now. For the machine owner only, with the checks of the chat's message route.
+run one now. For the machine owner, and for an app the messages it queued in its own chat
+(``crew_api_app_chats``), with the checks of the chat's message route.
 
 * ``GET /v1/crew/chats/{chat_id}/queue`` lists the waiting messages that were sent with
   ``POST /v1/crew/chats/{chat_id}/messages``, under the id that call answered. Everything

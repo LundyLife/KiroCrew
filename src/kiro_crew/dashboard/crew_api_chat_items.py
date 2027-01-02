@@ -1,8 +1,8 @@
 """``GET /v1/crew/chats/{chat_id}/items``: one chat's messages, as output items.
 
-Who it serves: the machine owner and a Shared Crew teammate (``crew_api_teammate``). An
-app credential is refused ``403 owner_only`` before the handler (no row of
-``crew_api_auth.APP_SERVED_ROUTES`` names the route), and any other caller in it.
+Who it serves: the machine owner, a Shared Crew teammate (``crew_api_teammate``), and an
+app whose grant holds ``chats:write``, which gets the items of the turns it started, on its
+own chat (``crew_api_app_chats``).
 
 Which chats: exactly the ids ``GET /v1/crew/chats`` lists to the caller now. Each
 request walks the live slots, asks :func:`crew_api_chat_rows.listed` of each and

@@ -1,9 +1,10 @@
 """``POST /v1/crew/chats/{chat_id}/close`` and ``POST /v1/crew/chats/{chat_id}/reopen``:
 the machine owner closes one of their dashboard chats and opens a closed one again.
 
-The machine owner only, with the checks of the chat's stream route: neither path is in
-``APP_SERVED_ROUTES``, so the owner gate refuses an app credential, and a Shared Crew
-teammate gets ``403 owner_only``. Which chats: the ids ``GET /v1/crew/chats``
+The machine owner, with the checks of the chat's stream route. An app whose grant holds
+``chats:write`` closes its own chat (``crew_api_app_chats``) and reopens none: the reopen is
+not in ``APP_SERVED_ROUTES``, so the owner gate refuses an app credential there. A Shared
+Crew teammate gets ``403 owner_only``. Which chats: the ids ``GET /v1/crew/chats``
 lists, also once the chat is closed (``crew_api_closed_chats``); any other id is
 ``404 not_found``, or ``503 instance_unavailable`` when it may be the id of a saved chat
 that could not be read. A close only archives, and no route here deletes a chat.
@@ -406,6 +407,6 @@ async def _reopen(request: web.Request) -> web.StreamResponse:
     return _reopened(chat, already=outcome.already_live)
 
 
-#: The machine owner only: no app credential reaches either.
+#: The close also serves an app on its own chat; no app credential reaches the reopen.
 api_chat_close = owner_route(_close, CLOSE_OPERATION, app_route=("POST", CLOSE_PATH))
 api_chat_reopen = owner_route(_reopen, REOPEN_OPERATION)

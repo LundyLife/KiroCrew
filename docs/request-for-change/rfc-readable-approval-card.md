@@ -33,7 +33,7 @@ It covers the tool-approval surfaces listed in Where it applies, web and desktop
 
 ## Motivation
 
-buluoray, 2026-12-27, on a phone screenshot of a card: "这个命令人类怎么看得懂？系统能不能帮忙拆解成可读性强的格式甚至可视化？加上解释每个命令的含义？" (How can a person understand this command? Can the system break it into something readable, even visual, and explain each command?)
+On a phone, a person could not understand the command in an approval card. The card has to take the command apart and say what each command in it does.
 
 The card was the one a Bot's chat shows for a worker's request (`CrewApprovalCards`). Four separate things made it unreadable:
 

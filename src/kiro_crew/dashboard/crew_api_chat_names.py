@@ -21,25 +21,27 @@ CREATE_OPERATION_ID: Final = "post_v1_crew_chats"
 CHAT_PATH: Final = "/v1/crew/chats/{chat_id}"
 #: The OpenAPI ``operationId`` of that path's ``PATCH``.
 EDIT_OPERATION_ID: Final = "patch_v1_crew_chats_chat_id"
-#: The path of one chat's items (``crew_api_chat_items``), served to no app.
+#: The path of one chat's items (``crew_api_chat_items``), served to an app on its own chat too.
 ITEMS_PATH: Final = "/v1/crew/chats/{chat_id}/items"
 #: The OpenAPI ``operationId`` of that path's ``GET``.
 ITEMS_OPERATION_ID: Final = "get_v1_crew_chats_chat_id_items"
-#: The path a message is sent to one chat with (``crew_api_chat_send``), the machine owner only.
+#: The path a message is sent to one chat with (``crew_api_chat_send``), served to an app on
+#: its own chat too.
 MESSAGES_PATH: Final = "/v1/crew/chats/{chat_id}/messages"
 #: The OpenAPI ``operationId`` of that path's ``POST``.
 MESSAGES_OPERATION_ID: Final = "post_v1_crew_chats_chat_id_messages"
 #: The paths that close one chat and open a closed one again (``crew_api_chat_close``),
-#: served to the machine owner.
+#: served to the machine owner; the close also to an app on its own chat.
 CLOSE_PATH: Final = "/v1/crew/chats/{chat_id}/close"
 REOPEN_PATH: Final = "/v1/crew/chats/{chat_id}/reopen"
-#: The path one chat's running turn is stopped with (``crew_api_chat_cancel``), the machine
-#: owner only.
+#: The path one chat's running turn is stopped with (``crew_api_chat_cancel``), served
+#: to an app on a turn it started too.
 CANCEL_PATH: Final = "/v1/crew/chats/{chat_id}/cancel"
 #: The OpenAPI ``operationId`` of that path's ``POST``.
 CANCEL_OPERATION_ID: Final = "post_v1_crew_chats_chat_id_cancel"
 #: The path of one chat's waiting messages (``crew_api_chat_queue``), the machine owner only,
-#: and those of one of them. The last is run with a ``POST``.
+#: and those of one of them, except for what an app queued in its own chat. The last is run
+#: with a ``POST``.
 QUEUE_PATH: Final = PATH + "/{chat_id}/queue"
 QUEUED_PATH: Final = QUEUE_PATH + "/{message_id}"
 RUN_QUEUED_PATH: Final = QUEUED_PATH + "/run"

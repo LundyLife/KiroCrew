@@ -2,10 +2,10 @@
 dashboard chats, so another client of the owner's own continues a chat the owner opened
 in the dashboard.
 
-The machine owner only, with the checks of the chat's stream route: it is not in
-``APP_SERVED_ROUTES``, so the owner gate refuses an app credential, and a Shared Crew
-teammate gets ``403 owner_only``. Which chats: exactly the ids ``GET /v1/crew/chats``
-lists to the machine owner now; any other is ``404 not_found``.
+The machine owner, with the checks of the chat's stream route, and an app whose grant holds
+``chats:write``, on its own chat (``crew_api_app_chats``). A Shared Crew teammate gets ``403
+owner_only``. Which chats of the owner: exactly the ids ``GET /v1/crew/chats`` lists to the
+machine owner now; any other is ``404 not_found``.
 
 The message takes the path a message typed in the dashboard takes, ``POST /api/chat``
 (``chat_send``), called in this process on a clone of the request that keeps the caller's
