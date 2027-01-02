@@ -497,6 +497,28 @@ async def test_what_no_person_sent_waits_behind_a_members_own_continue(tmp_path,
 
 
 @pytest.mark.asyncio
+async def test_a_turn_stopped_just_before_the_hold_lifts_still_goes_first(tmp_path, monkeypatch):
+    """The dispatch gate notes the turn it ended after the Continue looked for one."""
+    desk = _desk(tmp_path, monkeypatch, KEY)
+    crew_pause.pause(ROOT, [KEY], [])
+    real = crew_pause.release
+
+    def _release(key: str) -> Any:
+        assert crew_pause.owe_turn(key) is True
+        return real(key)
+
+    monkeypatch.setattr(crew_pause, "release", _release)
+
+    async def _report() -> None:
+        _peer(desk)
+        await asyncio.sleep(0)
+
+    status = await _during_continue(desk, monkeypatch, _report)
+    assert await _settle(desk) == ["continued", "peer"]
+    assert status == 200 and not crew_pause.holds_automatic(desk.slot)
+
+
+@pytest.mark.asyncio
 async def test_the_persons_words_during_a_members_own_continue_are_not_paused(
     tmp_path, monkeypatch
 ):

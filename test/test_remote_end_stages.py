@@ -128,8 +128,8 @@ async def test_a_restart_holds_back_only_the_bot_whose_credential_is_in_doubt(
     await woken._run(kit)
     await restart_resume.resume_after_restart(kit.state)
     assert boot == [{"other"}]  # at once, and without the Bot and its worker
-    assert restart_resume.resume_comes_first(kit.state, BOT) is True
-    if fault == "grants":
+    if fault == "grants":  # with an end its two turns can be let go at any moment from here on
+        assert restart_resume.resume_comes_first(kit.state, BOT) is True
         assert {BOT, "w1"} <= set(kit.state._boot_resume_held)  # the next stop records them again
         kit.grants.ends[GRANT] = 2**40
         remote_woken._watch(kit.state).look.set()

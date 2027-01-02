@@ -457,6 +457,8 @@ _REMOTE_MEANS: Final = {
     "      withdraws its questions, and stops the sub-agents and background jobs of that\n"
     "      chat. A command that the engine no longer controls and a workflow of the engine\n"
     "      can go on, and a file that was being written can be left half written",
+    "bots:wake": "wake a Bot it made in the Bot's own chat, see whether it is stuck, and read\n"
+    "      when its wakes end",
 }
 
 
@@ -495,6 +497,18 @@ def _remote_terms(name: str, days: int, scopes: list[str]) -> list[str]:
         lines.append("Revoking it stops its turns. They start no Crew sub-agent, job or other")
         lines.append("session; what the engine starts ends with the turn. A shell command that was")
         lines.append("allowed can do what your own shell can.")
+    if "bots:wake" in scopes:
+        lines += [
+            "",
+            "A wake runs the Bot as you set it: its approval mode, your Trust and YOLO. With the",
+            "Bot on Trust, or while YOLO is on, bots:wake alone is enough for it to use nearly",
+            "every tool without asking. That can include running commands and reading files.",
+            "When the credential ends, or you pause or revoke it, the Bots it woke are paused and",
+            "their turns stop, also one that you started. They go on only when you resume them.",
+        ]
+        if "approvals:answer" in scopes:
+            lines.append("With approvals:answer it can wake a Bot and then allow the tools that")
+            lines.append("the Bot asks for.")
     return lines
 
 

@@ -168,6 +168,21 @@ def test_an_item_of_a_nested_board_is_not_counted_open() -> None:
     assert board.spend()["wakes"][0]["open_items"] == 1
 
 
+def test_an_equal_ref_of_the_owner_and_of_a_remote_credential_is_two_rows() -> None:
+    board = Board()
+    for credits, caller in ((1.0, ""), (2.0, "grt_one "), (4.0, "grt_two ")):
+        board.work("create", f"it_{credits}", f"{caller}a")
+        board.charge(f"{caller}a", credits)
+    rows = board.spend("grt_one a")["wakes"]
+    assert [(row["wake_ref"], row.get("grant_id"), row["credits"]) for row in rows] == [
+        ("a", "grt_two", 4.0),
+        ("a", "grt_one", 2.0),
+        ("a", None, 1.0),
+    ]
+    assert [row["running"] for row in rows] == [False, True, False]
+    assert "grant_id" not in rows[-1]
+
+
 def test_over_the_limit_the_oldest_ref_with_nothing_open_goes_and_its_credits_stay() -> None:
     board = Board()
     board.work("create", "it_open", "open")

@@ -185,11 +185,15 @@ def work_spend(value: Any) -> dict[str, Any]:
 def wake_spend(state: Mapping[str, Any], running: Collection[str]) -> dict[str, Any]:
     """What the workers of each of the owner's wakes used, from the ``workstreams`` fold's
     state, the wake that had work last first. *running* are the refs at work now
-    (``wake_lineage.running_wakes``). A figure nobody reported is left out, never 0.
+    (``wake_lineage.running_wakes``). A figure nobody reported is left out, never 0. A wake of a
+    remote credential names it in ``grant_id``.
     """
+    from kiro_crew.dashboard.crew_api_owner_bot_wake import caller_of
+
     rows = []
     for ref, held in reversed(state["wakes"].items()):
-        row: dict[str, Any] = {"wake_ref": ref}
+        grant, wake_ref = caller_of(ref)
+        row: dict[str, Any] = {"wake_ref": wake_ref, **({"grant_id": grant} if grant else {})}
         if held["reported"]:
             row["credits"] = round(held["credits"], 6)
         row.update(

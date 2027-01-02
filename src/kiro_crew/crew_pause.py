@@ -80,6 +80,8 @@ _continuing: set[str] = set()
 #: Of those, the ones whose Continue goes on with a turn the pause stopped, each with its
 #: slot's ``_turns_started`` then: once a turn starts, that one goes on.
 _continuing_owed: dict[str, int] = {}  # process-cache-ok: each entry goes as its Continue ends
+#: The same count for each one whose :func:`release` is next (:func:`releasing_at`).
+_releasing_at: dict[str, int] = {}  # process-cache-ok: each entry goes as its Continue ends
 #: The roots whose Resume all runs now (:func:`resuming_root`).
 _resuming_roots: set[str] = set()
 #: Per root, the stopped members of a record a Resume all dropped, until their
@@ -735,9 +737,18 @@ def release(slot_key: str) -> dict[str, dict[str, Any]]:
                     removed[root]["dropped"] = before[root]
                     if before_memory_only.get(root):
                         removed[root]["memory_only"] = before_memory_only[root]
+        owed_at = _releasing_at.get(slot_key)
+        if owed_at is not None and any("stopped" in t["fields"] for t in removed.values()):
+            _continuing_owed[slot_key] = owed_at  # before the hold lifts
         if removed:
             _commit(records, None, memory_only, undo=before, own=slot_key)
         return removed
+
+
+def releasing_at(slot_key: str, turns_started: int) -> None:
+    """Say, inside :func:`continuing`, that *slot_key*'s :func:`release` is next: a stopped
+    turn it finds, noted after that one opened, then goes first too (:func:`takes_back`)."""
+    _releasing_at[slot_key] = turns_started
 
 
 @contextmanager
@@ -757,6 +768,7 @@ def continuing(slot_key: str, owed_at: int | None = None) -> Iterator[None]:
         yield
     finally:
         _continuing.discard(slot_key)
+        _releasing_at.pop(slot_key, None)
         _continuing_owed.pop(slot_key, None)
 
 

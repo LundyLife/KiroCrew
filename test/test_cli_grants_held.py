@@ -842,6 +842,17 @@ def test_a_scope_without_the_one_it_needs_is_refused_before_the_owner_is_asked(
         capsys.readouterr()
 
 
+@pytest.mark.parametrize("answers", [False, True])
+def test_the_terms_of_bots_wake_say_what_its_end_stops_and_what_it_can_allow(answers) -> None:
+    scopes = ["bots:manage", "bots:wake", *(["approvals:answer"] if answers else [])]
+    terms = " ".join(" ".join(cli_grants_held._remote_terms(NAME, 30, scopes)).split())
+    assert "the Bots it woke are paused and their turns stop, also one that you started" in terms
+    allows = (
+        "With approvals:answer it can wake a Bot and then allow the tools that the Bot asks for."
+    )
+    assert (allows in terms) is answers
+
+
 def test_create_remote_shows_the_terms_asks_for_the_name_and_prints_the_secret_once(
     gateway, person, audit, capsys
 ) -> None:

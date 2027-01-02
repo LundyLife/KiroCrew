@@ -4,10 +4,13 @@
 written and every tool waits for the owner. This route wakes the Bot where it lives, in
 its own chat, with its memory, its workers and the approval mode the owner chose.
 
-- **Who.** The machine owner alone, as every ``/v1/crew/owner/bots/{slug}`` route
+- **Who.** The machine owner, as on every ``/v1/crew/owner/bots/{slug}`` route
   (``crew_api_owner_bot_config``): an app credential, a Shared Crew teammate and a
   loopback internal caller are ``403 owner_only``. Unlike those routes it serves this
   machine alone: the owner's request that a proxy or the relay forwarded is refused too.
+  The owner's ``owner_remote`` credential with ``bots:wake`` is served from elsewhere, for
+  the Bots it made. Its refs wait, are counted and end apart from the owner's, and the
+  Bot is put under it first (``remote_woken``): what the wake starts ends with it.
 - **What the Bot reads.** The body holds a ``ref`` and nothing else. Every other word is
   the gateway's (:func:`wake_prompt`), so the program cannot write to the Bot.
 - **Approval mode.** A Bot whose Profile names none runs every tool without asking. This
@@ -23,7 +26,7 @@ its own chat, with its memory, its workers and the approval mode the owner chose
   the Bot's memory store gives it. A ref for which one is gone ends ``cancelled``; while
   they cannot be read it stays. A turn that has
   started runs to its end, whatever the approval mode is by then.
-- **The end.** One ``bot.turn.completed`` per ref on the owner's instance stream. A turn's
+- **The end.** One ``bot.turn.completed`` per ref on the caller's instance stream. A turn's
   end is not the work's end: workers it started may still run. A failed turn is not run
   again (:func:`note_turn_end`); a continuation of one that did not fail runs at once, as
   part of the same wake, or not at all. A Stop or a pause that cuts the turn itself ends
@@ -53,7 +56,7 @@ from kiro_crew.config.unparsed import read_as_defaults
 from kiro_crew.dashboard import app_bot_wake, create_rate_limit
 from kiro_crew.dashboard import crew_api_bot_wake as bot_wake
 from kiro_crew.dashboard import crew_api_idempotency as idempotency
-from kiro_crew.dashboard import mate_thread_wakes
+from kiro_crew.dashboard import crew_api_owner_remote, mate_thread_wakes, remote_woken
 from kiro_crew.dashboard.crew_api_embed import from_this_machine
 from kiro_crew.dashboard.crew_api_errors import contract_error, request_id_for
 from kiro_crew.dashboard.crew_api_grant_requests import _host_owner_refusal
@@ -64,6 +67,7 @@ from kiro_crew.dashboard.crew_api_owner_bot_config import (
     _load_config,
     _resolve_bot,
     _unavailable,
+    remote_refusal,
 )
 from kiro_crew.dashboard.crew_api_stream_pool import StreamBusy, stream_ask, stream_write
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
@@ -157,8 +161,8 @@ class OwnerWakes:
     #: its old slot's turn beside the new one. Each leaves as it ends, at the latest with its
     #: slot's task, so a task that never ends keeps the one entry of its slot.
     running: set[_Running] = field(default_factory=set)
-    #: Ends still being written, one batch at a time and in order.
-    ending: set[asyncio.Task[None]] = field(default_factory=set)
+    #: Ends still being written, one batch at a time and in order, each with its stream.
+    ending: dict[asyncio.Task[None], str] = field(default_factory=dict)
     writing: asyncio.Lock = field(default_factory=asyncio.Lock)
     #: The next look (:func:`_look_again`), when one is due.
     look: asyncio.TimerHandle | None = None
@@ -180,20 +184,36 @@ def wakes_of(state: Any) -> OwnerWakes:
 # ── the refs that wait (in mate_thread_wakes.app_wakes) ──────────────────────
 
 
-def _entry(bot: str, member_id: str) -> str:
-    """The name *bot*'s owner refs wait under, where an app's wait under the app's name."""
-    return f"{_OWNER}{member_id}:{bot}"
+def _entry(bot: str, member_id: str, grant: str = "") -> str:
+    """The name *bot*'s refs of the owner, or of the remote credential *grant*, wait under,
+    where an app's wait under the app's name."""
+    who = f"{crew_api_owner_remote.PREFIX}{grant}:" if grant else _OWNER
+    return f"{who}{member_id}:{bot}"
 
 
 def _named(entry: str) -> tuple[str, str]:
     """The Bot and member id :func:`_entry` put in *entry*."""
-    member_id, _, bot = entry.removeprefix(_OWNER).partition(":")
+    grant = _grant_of(entry)
+    who = f"{crew_api_owner_remote.PREFIX}{grant}:" if grant else _OWNER
+    member_id, _, bot = entry.removeprefix(who).partition(":")
     return bot, member_id
 
 
+def _grant_of(entry: str) -> str:
+    """The remote credential whose refs wait under *entry*; ``""`` for the owner's."""
+    if not entry.startswith(crew_api_owner_remote.PREFIX):
+        return ""
+    return entry.removeprefix(crew_api_owner_remote.PREFIX).partition(":")[0]
+
+
+def _stream_of(entry: str) -> str:
+    """The instance stream the ends of *entry*'s refs go to."""
+    return _grant_of(entry) or bot_wake.OWNER_STREAM
+
+
 def is_owner_entry(name: str) -> bool:
-    """Whether *name* holds the owner's program's refs and is no app's."""
-    return name.startswith(_OWNER)
+    """Whether *name* holds the refs of a program of the owner's and is no app's."""
+    return name.startswith((_OWNER, crew_api_owner_remote.PREFIX))
 
 
 def _waiting(state: Any, key: str) -> list[str]:
@@ -203,11 +223,20 @@ def _waiting(state: Any, key: str) -> list[str]:
 
 
 def _cancel(state: Any, key: str, entry: str) -> None:
-    """The Bot, its approval mode or its chat is gone: *entry*'s refs run no turn."""
+    """The Bot, its approval mode, its chat or the credential is gone: *entry*'s refs run no
+    turn."""
     refs = list(mate_thread_wakes.app_wakes(state)[key][entry])
     mate_thread_wakes._take_app_refs(state, key, {entry: refs})
     logger.info("owner wake on %s dropped: %d ref(s)", key, len(refs))
-    _end_soon(state, _named(entry)[0], refs, RESULT_CANCELLED)
+    _end_soon(state, entry, refs, RESULT_CANCELLED)
+
+
+def cancel_refs_of(state: Any, grant: str) -> None:
+    """The remote credential *grant* ended or was paused: what it has waiting runs no turn."""
+    for key in list(mate_thread_wakes.app_wakes(state)):
+        for entry in _waiting(state, key):
+            if _grant_of(entry) == grant:
+                _cancel(state, key, entry)
 
 
 def _readable(cfg: Any) -> Any:
@@ -261,10 +290,74 @@ def _still_wakeable(bot: str, member_id: str, key: str = "") -> bool | None:
     return chat == key if chat else None
 
 
+#: When each remote credential :func:`_grant_may` read runs out, and the store it is in.
+_last_read: dict[str, tuple[float, Any]] = {}  # process-cache-ok: one small entry per credential
+
+
+def _stopped_now(grant: str) -> bool:
+    """Whether the remote credential *grant* has run out or was stopped since :func:`_grant_may`
+    read it. No file, so it and the start of a turn are one step."""
+    ends, grants = _last_read.get(grant, (0.0, None))
+    return grants is None or ends <= grants._clock() or grants.stopped_in_memory(grant)
+
+
+def _grant_may(grant: str, bot: str) -> bool | None:
+    """Whether the remote credential *grant* works, holds ``bots:wake`` and made *bot*;
+    ``None`` when that cannot be read now. Blocks."""
+    from kiro_crew.dashboard import local_authorization as la
+
+    try:
+        grants = la.gateway_local_authorization()
+        _last_read[grant] = grants.ends_at(grant), grants
+        if not (grants.active_now(grant) and grants.holds_scope(grant, "bots:wake")):
+            return False
+        source = getattr(_roster().agents.get(bot), "source", "")
+        return bool(source == crew_api_owner_remote.PREFIX + grant)
+    except Exception:  # noqa: BLE001 - a record that cannot be read wakes nobody
+        logger.warning("owner wake: a remote credential was not read", exc_info=True)
+        return None
+
+
+async def _may_run(state: Any, key: str, entry: str) -> bool | None:
+    """:func:`_still_wakeable` for *entry*'s Bot in the chat *key*, and :func:`_grant_may` for
+    its remote credential."""
+    bot, member_id = _named(entry)
+    wakeable = await asyncio.to_thread(_still_wakeable, bot, member_id, key)
+    if wakeable and (grant := _grant_of(entry)):
+        return await asyncio.to_thread(_grant_may, grant, bot)
+    return wakeable
+
+
+def covered(key: str, entry: str) -> bool:
+    """Whether the end of *entry*'s remote credential would stop a turn in the chat *key*. The
+    owner's own refs need none."""
+    grant = _grant_of(entry)
+    return not grant or remote_woken.stands(key, grant)
+
+
+async def cover(state: Any, key: str, entry: str) -> bool:
+    """Put the chat *key* under *entry*'s remote credential, on disk, right before its turn: a
+    Bot where its refs only waited is not paused by its end. ``False``: not now, and the refs
+    stay. The caller reads everything again after it."""
+    grant = _grant_of(entry)
+    told = remote_woken.ends_told(grant)
+    try:
+        may = await asyncio.to_thread(_grant_may, grant, _named(entry)[0])
+        if may is False:
+            return True  # the next :func:`settle` ends the refs
+        # Not marked while an end is still being applied there.
+        if may and await remote_woken.mark(state, key, grant, told):
+            return True
+    except Exception:  # noqa: BLE001 - not recorded, so its end could not stop the turn
+        logger.warning("owner wake: %s was not put under its credential", key, exc_info=True)
+    _look_again(state)
+    return False
+
+
 async def settle(state: Any, key: str) -> set[str]:
-    """End *key*'s owner refs whose Bot, approval mode or chat is gone, or whose Bot has
-    another chat now, and return the names whose refs may run now. While that cannot be
-    read, refs stay and do not run.
+    """End *key*'s owner refs whose Bot, approval mode or chat is gone, whose Bot has
+    another chat now, or whose remote credential may not wake it, and return the names
+    whose refs may run now. While that cannot be read, refs stay and do not run.
 
     The flush asks on every pass (``mate_thread_wakes._flush``), a held chat's too.
     """
@@ -278,8 +371,8 @@ async def settle(state: Any, key: str) -> set[str]:
             break
         for entry in new:
             seen.add(entry)
-            bot, member_id = _named(entry)
-            wakeable = await asyncio.to_thread(_still_wakeable, bot, member_id, key)
+            bot = _named(entry)[0]
+            wakeable = await _may_run(state, key, entry)
             if entry not in _waiting(state, key):
                 continue  # the chat closed during the read, which ended them
             slot = state.get_slot(key)
@@ -338,11 +431,14 @@ def chat_closed(state: Any, key: str) -> None:
 
 
 def start_turn(state: Any, slot: Any, entry: str) -> bool:
-    """Run *entry*'s refs as one hidden turn on the idle *slot*. False when a pause or a
-    stop of the gateway landed first: the refs stay."""
+    """Run *entry*'s refs as one hidden turn on the idle *slot*. False when a pause, a stop
+    of the gateway or the end of their credential landed first: the refs stay."""
     from kiro_crew.dashboard.mate_welcome import dispatch_hidden_turn
 
-    key = slot.key
+    key, grant = slot.key, _grant_of(entry)
+    if not covered(key, entry) or (grant and _stopped_now(grant)):
+        _look_again(state)
+        return False
     refs = list(mate_thread_wakes.app_wakes(state)[key][entry])
     prompt = wake_prompt(refs)
     try:
@@ -387,13 +483,21 @@ def _runs_now(running: _Running) -> bool:
 
 def turn_ref(state: Any, slot: Any, *, queued: bool = False) -> str:
     """The first ref of the wake whose own turn runs on *slot* now, or ``""``. With *queued*
-    also of one whose continuation waits in the queue, whatever runs before it."""
+    also of one whose continuation waits in the queue, whatever runs before it. The id of a
+    remote credential and a space come before its ref (:func:`caller_of`)."""
     running = _running_in(state, slot)
     if running is None or not (queued or _runs_now(running)):
         return ""
     if not running.turns and slot._turn_generation != running.generation:
         return ""  # its turn never started, and another one runs
-    return running.refs[0]
+    return f"{_grant_of(running.entry)} {running.refs[0]}".lstrip()
+
+
+def caller_of(held: str) -> tuple[str, str]:
+    """The remote credential and the ref in what :func:`turn_ref` gave; ``""`` and the ref for
+    the owner's own wake. No ref holds a space, so the two never read as one."""
+    grant, _, ref = held.rpartition(" ")
+    return grant, ref
 
 
 def _running_in(state: Any, slot: Any) -> _Running | None:
@@ -633,7 +737,7 @@ def _finish(state: Any, running: _Running, failed: bool = True) -> None:
         running.ran_on = {k: v for k, v in running.ran_on.items() if k != "model"}
     if own:
         _drop_queued(state, own, failed, running)
-    _end_soon(state, _named(running.entry)[0], running.refs, result, _used(running))
+    _end_soon(state, running.entry, running.refs, result, _used(running))
 
 
 # ── the end ──────────────────────────────────────────────────────────────────
@@ -653,34 +757,54 @@ def _used(running: _Running) -> dict[str, Any]:
 
 
 def _end_soon(
-    state: Any, bot: str, refs: list[str], result: str | None, used: dict[str, Any] | None = None
+    state: Any, entry: str, refs: list[str], result: str | None, used: dict[str, Any] | None = None
 ) -> None:
     """:func:`_write_ends` off the loop, after the ends asked for before it."""
     wakes = wakes_of(state)
+    stream, bot = _stream_of(entry), _named(entry)[0]
 
     async def write() -> None:
         async with wakes.writing:
-            await stream_write(_write_ends, bot, refs, result, used or {})
+            await stream_write(_write_ends, stream, bot, refs, result, used or {})
 
     task = asyncio.get_running_loop().create_task(write())
-    wakes.ending.add(task)
-    task.add_done_callback(wakes.ending.discard)
+    wakes.ending[task] = stream
+    task.add_done_callback(lambda done: wakes.ending.pop(done, None))
 
 
-def _write_ends(bot: str, refs: list[str], result: str | None, used: dict[str, Any]) -> None:
-    """Write each ref's ``bot.turn.completed``; *result* ``None`` marks the stream lost.
+def _stream_kept(stream: str) -> bool | None:
+    """Whether *stream* is the owner's or of a credential that is not revoked: an expired
+    one is renewed and read again. ``None`` when that cannot be read. Blocks; call it with
+    ``RETENTION_LOCK`` held through the write, as ``bot_wake._grant_stream_open``."""
+    from kiro_crew.dashboard import local_authorization as la
+
+    if stream == bot_wake.OWNER_STREAM:
+        return True
+    try:
+        grants = la.gateway_local_authorization()
+        return None if grants.revoke_asked(stream) else stream in grants.live_grants()
+    except Exception:  # noqa: BLE001 - its reader is told to resync
+        return None
+
+
+def _write_ends(
+    stream: str, bot: str, refs: list[str], result: str | None, used: dict[str, Any]
+) -> None:
+    """Write each ref's ``bot.turn.completed`` to *stream*; *result* ``None`` marks it lost.
     *used* is kept beside the stream first, for :meth:`InstanceLog.events_after` to put
-    into them. Blocks; never raises."""
+    into them. The stream of a revoked credential is gone and stays so. Blocks; never
+    raises."""
     from kiro_crew.dashboard import crew_api_instance_events as instance_events
     from kiro_crew.dashboard.crew_api_response_records import RETENTION_LOCK
 
-    stream = instance_events.OWNER_STREAM
     try:
         log = instance_events.gateway_instance_log()
         with RETENTION_LOCK:
+            if (kept := _stream_kept(stream)) is False:
+                return
             # Under the lock the shutdown step takes: it runs after these lines, or they
             # see the log closed.
-            if result is None or log.closed:
+            if kept is None or result is None or log.closed:
                 log.lost(stream)
                 return
             with log.change((stream,)):
@@ -701,10 +825,22 @@ def _write_ends(bot: str, refs: list[str], result: str | None, used: dict[str, A
         logger.warning("owner wake end not written: %s", type(exc).__name__)
 
 
+def _lose(streams: set[str]) -> None:
+    """Mark each of *streams* lost that is still kept. Blocks."""
+    from kiro_crew.dashboard import crew_api_instance_events as instance_events
+    from kiro_crew.dashboard.crew_api_response_records import RETENTION_LOCK
+
+    log = instance_events.gateway_instance_log()
+    for stream in sorted(streams):
+        with RETENTION_LOCK:
+            if _stream_kept(stream) is not False:
+                log.lost(stream)
+
+
 async def lose_owner_wakes(app: web.Application) -> None:
-    """An ``on_shutdown`` step, before ``close_event_waits``: with a ref waiting or running,
-    mark the owner's stream lost, since each was answered 202 and its end may never be
-    written."""
+    """An ``on_shutdown`` step, before ``close_event_waits``: mark the stream lost of each
+    caller with a ref waiting or running, since each was answered 202 and its end may never
+    be written."""
     state = app.get("state")
     if state is None:
         return
@@ -712,11 +848,13 @@ async def lose_owner_wakes(app: web.Application) -> None:
     wakes.stopping = True
     if wakes.look is not None:
         wakes.look.cancel()
-    waiting = any(_waiting(state, key) for key in mate_thread_wakes.app_wakes(state))
-    if not (waiting or wakes.running or wakes.ending):
+    entries = [one for key in mate_thread_wakes.app_wakes(state) for one in _waiting(state, key)]
+    entries += [running.entry for running in wakes.running]
+    streams = {_stream_of(entry) for entry in entries} | set(wakes.ending.values())
+    if not streams:
         return
     try:
-        await stream_write(bot_wake._lose, {bot_wake.OWNER_STREAM})
+        await stream_write(_lose, streams)
     except Exception as exc:  # noqa: BLE001 - the other shutdown steps still run
         logger.warning("owner wake stream not marked lost: %s", type(exc).__name__)
 
@@ -746,10 +884,16 @@ def _too_many(request: web.Request, code: str, message: str, limit: str, wait: i
     )
 
 
+def _counted(request: web.Request, bot: str) -> str:
+    """What *request*'s wakes of *bot* are counted under: the owner's, or its credential's."""
+    remote = crew_api_owner_remote.admitted(request)
+    return f"{_OWNER if remote is None else crew_api_owner_remote.source_of(remote)}/{bot}"
+
+
 def _over_budget(request: web.Request, bot: str) -> web.Response | None:
     """The 429 of a Bot woken as often as the window allows, or ``None``. Counts nothing."""
     if create_rate_limit.has_create_budget(
-        create_rate_limit.APP_BOT_WAKE, f"{_OWNER}/{bot}", now=_now()
+        create_rate_limit.APP_BOT_WAKE, _counted(request, bot), now=_now()
     ):
         return None
     message = "too many wakes for this Bot in the last 5 minutes"
@@ -806,22 +950,34 @@ async def _open_chat(request: web.Request, cfg: Any, slug: str, bot: str) -> str
     return str(opened["slot_key"]) if opened.get("member") == bot else other
 
 
-async def _admit(request: web.Request, bot: str, member_id: str, key: str) -> bool | None:
-    """:func:`_still_wakeable`, with the owner's stream marked open so that a crash after
+async def _admit(request: web.Request, entry: str, key: str) -> bool | None:
+    """:func:`_still_wakeable`, with the caller's stream marked open so that a crash after
     the 202 reads as lost. Raises :class:`bot_wake._Unmarked`, and :class:`StreamBusy` when
     the stream's lock is not free in time."""
     from kiro_crew.dashboard import crew_api_instance_events as instance_events
+    from kiro_crew.dashboard.crew_api_response_records import RETENTION_LOCK
+
+    stream = _stream_of(entry)
 
     def mark_open() -> None:
         log = instance_events.gateway_instance_log()
-        log.prepare_if_open((instance_events.OWNER_STREAM,))
-        # A closed log is the stop step, which ``stopping`` refuses.
-        if not log.closed and not log.prepared(instance_events.OWNER_STREAM):
-            raise bot_wake._Unmarked
+        with RETENTION_LOCK:
+            if _stream_kept(stream) is False:
+                return  # revoked meanwhile: its stream is gone, and the caller is answered 401
+            log.prepare_if_open((stream,))
+            # A closed log is the stop step, which ``stopping`` refuses.
+            if not log.closed and not log.prepared(stream):
+                raise bot_wake._Unmarked
 
     await stream_ask(request, mark_open)
     # Read last, so that nothing waits between this read and the answer to it.
-    return await asyncio.to_thread(_still_wakeable, bot, member_id, key)
+    return await asyncio.to_thread(_still_wakeable, *_named(entry), key)
+
+
+def _grants() -> Any:
+    from kiro_crew.dashboard import local_authorization as la
+
+    return la.gateway_local_authorization()
 
 
 async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
@@ -841,6 +997,8 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
     if isinstance(found, web.Response):
         return found
     bot = found[0]
+    if (refused := await remote_refusal(request, *found, OPERATION)) is not None:
+        return refused
     if bot == RESERVED_DEFAULT_MEMBER:
         # Its chat is no Bot's thread, so nothing is ever delivered there.
         return _error(
@@ -871,10 +1029,14 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
         if key.status == 404:
             return _error(request, 404, "not_found", "no Bot has this slug", "slug")
         return key
+    remote = crew_api_owner_remote.admitted(request)
+    entry = _entry(bot, member_id, "" if remote is None else str(remote.grant_id))
     try:
+        # Made here, off the loop: it reads files, and the last look at the credential none.
+        grants = None if remote is None else await asyncio.to_thread(_grants)
         # On disk before a ref can wait: a key never runs its wake twice, a restart included.
         await idempotency.keep_first(request)
-        admitted = await _admit(request, bot, member_id, key)
+        admitted = await _admit(request, entry, key)
     except StreamBusy:
         # Nothing waits yet, so the 503 frees the key to run again.
         return _unavailable(request, "the event streams are busy; ask again")
@@ -885,6 +1047,8 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
     # Everything from here to the ref's place in the store is one step: nothing waits.
     if wakes.stopping or app_is_stopping(state):
         return _unavailable(request, "the gateway is stopping")
+    if remote is not None and crew_api_owner_remote.stopped(remote, grants):
+        return _error(request, 401, "token_revoked", "the credential no longer works")
     if admitted is None:
         return _unavailable(request)
     slot = state.get_slot(key)
@@ -896,7 +1060,6 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
             "the Bot, its approval mode or its chat changed during this request; send it again",
         )
     held = mate_thread_wakes.app_wakes(state)
-    entry = _entry(bot, member_id)
     refs = held.get(key, {}).get(entry, [])
     if ref not in refs and len(refs) >= app_bot_wake.MAX_PENDING_REFS:
         # It still asks: refs a usage limit held fill the queue, and this sends them after its
@@ -909,7 +1072,9 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
             "waiting_wakes",
             QUEUE_FULL_RETRY_SECS,
         )
-    create_rate_limit.allow_create(create_rate_limit.APP_BOT_WAKE, f"{_OWNER}/{bot}", now=_now())
+    create_rate_limit.allow_create(
+        create_rate_limit.APP_BOT_WAKE, _counted(request, bot), now=_now()
+    )
     ready = (
         mate_thread_wakes._idle(slot)
         and not mate_thread_wakes.wake_held(state, key, slot)
@@ -942,7 +1107,7 @@ async def _accept(request: web.Request, ref: str) -> web.StreamResponse:
 async def _wake(request: web.Request) -> web.StreamResponse:
     if (denied := await _host_owner_refusal(request, OPERATION)) is not None:
         return denied
-    if not from_this_machine(request):
+    if not (crew_api_owner_remote.admitted(request) or from_this_machine(request)):
         await _audit_soon(request, OPERATION, "denied", {}, error="not-direct-local")
         return _error(request, 403, "owner_only", "only a program on this machine can wake a Bot")
     body, refused = await read_bounded_json(request)
@@ -970,13 +1135,14 @@ async def _wake(request: web.Request) -> web.StreamResponse:
     return await idempotency.run_once(request, asked, admit)
 
 
-#: POST /v1/crew/owner/bots/{slug}/wake, for the machine owner alone.
+#: POST /v1/crew/owner/bots/{slug}/wake, for the owner and the owner's remote credential.
 api_owner_bot_wake = owner_route(_wake, OPERATION)
 
 __all__ = [
     "OPERATION",
     "OwnerWakes",
     "api_owner_bot_wake",
+    "cancel_refs_of",
     "chat_closed",
     "note_stop",
     "is_owner_entry",

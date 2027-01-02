@@ -1711,7 +1711,7 @@ paused and revoked as an entry grant is. What differs:
    session from another machine is refused too. `kirocrew grants create-remote` is the
    terminal's way ([cli](cli.md)).
 2. **Terms.** Scopes from `crew_api_owner_remote.SCOPES`; any other is 400, and so is one of
-   `NEEDS_MANAGE` (`bots:restart`) without `bots:manage`. 30 days when
+   `NEEDS_MANAGE` (`bots:restart`, `bots:wake`) without `bots:manage`. 30 days when
    left out, at most 90. `bots` and `chat_titles` are 400, an empty one too. The Owner
    `PATCH` of such a grant refuses `bots`, `entitlements` and `workspace_roots` with 422
    `capability_unavailable`, an empty list too: it keeps no such list, so nothing would be
@@ -1731,9 +1731,12 @@ paused and revoked as an entry grant is. What differs:
    `request["user"]` and `request["app"]`, and the credential under `REMOTE_KEY`, never
    under `CREDENTIAL_KEY`. So every owner check refuses it unless the check asks
    `crew_api_owner_remote.admitted`: `require_owner_dashboard_request`,
-   `_host_owner_refusal`, `_deny_app_caller` and the two Bot reads do. The health and restart
-   routes then ask `crew_api_owner_bot_config.remote_refusal`: a Bot the credential did not make
-   is `403 insufficient_scope`, and a restart asks again right before its Stop.
+   `_host_owner_refusal`, `_deny_app_caller` and the two Bot reads do. The health, restart
+   and wake routes then ask `crew_api_owner_bot_config.remote_refusal`: a Bot the credential did
+   not make is `403 insufficient_scope`, and a restart asks again right before its Stop. On
+   `GET /v1/crew/events` it reads the instance stream of its own grant alone, which a revoke
+   removes; `chat` and `conversation` are `403 owner_only`. An open stream verifies the token
+   again at each check, so it ends with the token, a pause, a revoke or a renewal.
 5. **Turns.** A turn runs in an owner session and follows
    [the Trust and YOLO table](../../decisions/2026-12-21-trust-asks-once-a-session-and-yolo-asks-only-for-the-held-class-in-every-session.md)
    as every session of the owner's does. It opens in the Bot's approval mode, `trust` when the
@@ -1818,8 +1821,10 @@ paused and revoked as an entry grant is. What differs:
    method and path, the client id and the grant's name.
 9. **The Bots it woke end with it.** `dashboard/remote_woken.py` keeps one record for each
    Bot chat the credential woke (`member-records/remote-woken/`, which no sandboxed session
-   can read or write), written by `mark` before the wake runs. No route writes one yet: the
-   wake of a remote credential is not built. While it stands, `limited` is true for the Bot's
+   can read or write), written by `mark` before the wake runs: `crew_api_owner_bot_wake._may_run`
+   first asks the record whether the credential works, holds `bots:wake` and made the Bot, and
+   `start_turn` asks memory once more. The end cancels the refs that wait (`cancel_refs_of`)
+   before it pauses. While it stands, `limited` is true for the Bot's
    chat, each of its workers and each sub-agent of these, and not for a turn the owner typed
    in the Bot's own chat. A limited session is refused, with `remote_credential_caller`, what
    the end would not stop: the delegation routes of `card_send` except session control and
@@ -1867,14 +1872,16 @@ paused and revoked as an entry grant is. What differs:
    itself, the kept store of a deleted Bot, and with it its chat, is not handed to a new one
    (409); the hand-over later deletes the old pause, so the new Bot is not born paused.
    Pinned by `test_remote_woken.py`, `test_remote_end_stages.py`, `test_remote_ended.py`,
-   `test_remote_end_counts.py`, `test_remote_release.py` and `test_member_memory_adopt.py`.
+   `test_remote_end_counts.py`, `test_remote_release.py`, `test_member_memory_adopt.py` and
+   `test_crew_api_owner_remote_wake.py`.
 
 Three limits the owner accepts by making one. `responses:write` alone reaches every tool the
 owner approved in advance, a Bot's Trust included, which can include reading files and opening
 web pages, so what a Bot can read may leave the machine. While YOLO is on, whoever holds the
 credential can have nearly every tool used without asking; so it should have the fewest scopes
 and the shortest time that do, and be revoked when unused. With `responses:write` and `approvals:answer` together, the program
-can allow its own turns' tools. `approvals:answer` reaches every approval that waits here,
+can allow its own turns' tools; with `bots:wake` in place of `responses:write`, the tools of a Bot
+it woke. `approvals:answer` reaches every approval that waits here,
 also the start of a sub-agent or a workflow in the owner's own chats (with no dashboard
 or Slack to show it, that start is refused and never listed); what it let start goes on after a revoke. Pinned by `test_crew_api_owner_remote.py`.
 

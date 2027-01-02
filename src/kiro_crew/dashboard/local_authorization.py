@@ -1298,7 +1298,8 @@ class LocalAuthorization:
     def live_grants(self) -> frozenset[str]:
         """Every grant the record holds as live (:func:`_live`) and before its expiry,
         by id: the grants whose instance stream is kept. A damaged one's is kept too until
-        it is revoked. Raises what reading the record raises."""
+        it is revoked, and so is an expired one's that the owner may renew
+        (:func:`_renewable`). Raises what reading the record raises."""
         now = self._clock()
         with _LOCK:
             state = self._load()
@@ -1306,7 +1307,8 @@ class LocalAuthorization:
         return frozenset(
             grant_id
             for grant_id, grant in damaged.rows(state, "grants").items()
-            if (grant_id in broken or _live(grant)) and damaged.outlasts(grant, now)
+            if _renewable(grant)
+            or ((grant_id in broken or _live(grant)) and damaged.outlasts(grant, now))
         )
 
     def chat_list_readers(self) -> list[str]:

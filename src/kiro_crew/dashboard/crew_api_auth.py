@@ -553,7 +553,11 @@ async def refused_again(request: web.Request, status: int, code: str, message: s
 
 
 async def app_credential_refusal_for(
-    request: web.Request, needs: Collection[str], *, expired_ok: bool = False
+    request: web.Request,
+    needs: Collection[str],
+    *,
+    expired_ok: bool = False,
+    remote: bool = False,
 ) -> web.Response | None:
     """The answer an admitted app credential's request would get now, or ``None``.
 
@@ -565,7 +569,8 @@ async def app_credential_refusal_for(
     App update or the owner may take one away while the token stays good, is
     ``403 insufficient_scope``. A request
     that carries no app credential is ``None``: its own admission judges it. With
-    *expired_ok* the token's own expiry refuses nothing.
+    *expired_ok* the token's own expiry refuses nothing. With *remote* an ``owner_remote``
+    credential is judged the same way; a renewal ended its token too.
     """
 
     def lost(found: local_authorization.LocalCredential) -> crew_api_scopes.Refusal | None:
@@ -576,7 +581,7 @@ async def app_credential_refusal_for(
             "insufficient_scope", f"needs {' and '.join(gone)}", "insufficient_scope"
         )
 
-    return await credential_refusal(request, lost, expired_ok=expired_ok)
+    return await credential_refusal(request, lost, expired_ok=expired_ok, remote=remote)
 
 
 async def route_refusal_now(
@@ -602,15 +607,24 @@ async def credential_refusal(
     *,
     expired_ok: bool,
     paused_ok: bool = False,
+    remote: bool = False,
 ) -> web.Response | None:
     """The refusal of an open request whose app credential does not work now, whose grant is
     paused, or that *judge* refuses as the credential reads now; else ``None``. An update of
-    an installed App in flight is waited out (``holds_once_settled``)."""
+    an installed App in flight is waited out (``holds_once_settled``). With *remote* an
+    ``owner_remote`` credential is judged too."""
     from kiro_crew.dashboard import crew_api_response_background as backgrounds
 
     admitted = request.get(crew_api_scopes.CREDENTIAL_KEY)
+    if admitted is None and remote:
+        admitted = request.get(crew_api_owner_remote.REMOTE_KEY)
     if admitted is None:
         return None
+    if admitted.kind == local_authorization.KIND_OWNER_REMOTE:
+        caller, resources = remote_audit(request, admitted)
+    else:
+        caller = f"{APP_CREDENTIAL_USER_PREFIX}{admitted.grant_id}"
+        resources = request.path
     credential = crew_api_bearer(request) or ""
     found: local_authorization.LocalCredential | None = None
     refusal: crew_api_scopes.Refusal | None = None
@@ -643,19 +657,12 @@ async def credential_refusal(
         logger.warning("Crew API app credential check failed")
         found = None
     if found is not None and found.grant_id == admitted.grant_id and refusal is not None:
-        await _audit_app_credential(
-            request,
-            f"{APP_CREDENTIAL_USER_PREFIX}{admitted.grant_id}",
-            refusal.audit,
-            request.path,
-        )
+        await _audit_app_credential(request, caller, refusal.audit, resources)
         return _just_judged(refusal.response(request))
     refused = await _refused_app_credential(request, credential)
     if refused is not None:
         return _just_judged(refused)
-    await _audit_app_credential(
-        request, f"{APP_CREDENTIAL_USER_PREFIX}{admitted.grant_id}", "token-invalid", request.path
-    )
+    await _audit_app_credential(request, caller, "token-invalid", resources)
     return _just_judged(
         contract_error(
             401,

@@ -678,7 +678,14 @@ paths:
         write that does not come over loopback, are 403 in plain text; a Host that is an app''s or a relayed Crew''s web
         address is 404 in plain text; a compressed body is 415 with error, code unsupported_content_encoding and message
         at the top level; the relay''s own refusals are 403, or 400 for a bad header, with error and code at the top
-        level. None of them runs or saves anything.'
+        level. None of them runs or saves anything.
+        Amendment, 2027-01-01, a refinement of the RFC amendment accepted by maintainer buluoray on 2027-01-01, as recorded in https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525: a remote owner credential (RFC, "Remote owner credential") is served
+        too, with bots:wake, for a Bot it made. Any other Bot is 403 insufficient_scope. Its refs wait apart from the
+        owner''s and never share a turn with them, both limits are counted for each credential and Bot, and a ref
+        ends on the credential''s own instance stream. Before the turn starts the credential is checked again; a ref
+        that fails ends cancelled. When the credential is revoked, paused or over, its waiting refs end cancelled and
+        each Bot it woke is paused; the turns and sub-agents of these Bots and of their workers stop, a turn the
+        owner started included.'
   /v1/crew/owner/bots/{slug}/health:
     get:
       operationId: get_v1_crew_owner_bots_slug_health
@@ -748,7 +755,7 @@ paths:
         authenticated remote access is allowed. Shared Crew teammates, app tokens and loopback internal callers
         receive 403 owner_only.
         Amendment, 2027-01-01, a refinement of the RFC amendment accepted by maintainer buluoray on 2027-01-01, as recorded in https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525: a remote owner credential (RFC, "Remote owner credential") is served
-        too, with bots:restart, for a Bot it made. Any other Bot is 403 insufficient_scope.'
+        too, with bots:restart or bots:wake, for a Bot it made. Any other Bot is 403 insufficient_scope.'
   /v1/crew/owner/bots/{slug}/restart:
     post:
       operationId: post_v1_crew_owner_bots_slug_restart
@@ -1838,7 +1845,7 @@ paths:
 
         Accepted amendment, 2026-12-22. `kind` may also be `owner_remote`: a credential for the owner''s own program
         on another machine. It is made only by a request made directly on this machine; any other is 403 owner_only.
-        `scopes` are of `responses:write`, `approvals:answer`, `bots:manage`, `owner:read` and `bots:restart`. `bots:restart` is given only together with
+        `scopes` are of `responses:write`, `approvals:answer`, `bots:manage`, `owner:read`, `bots:restart` and `bots:wake`. `bots:restart` and `bots:wake` are given only together with
         `bots:manage`; without it the create is 400.
         `expires_in_days` is 30 when left out and at most 90; `bots` and `chat_titles` are 400.
         Changing `bots`, `entitlements` or `workspace_roots` of such a grant is 422 capability_unavailable: it keeps no such list, and may use every Bot (accepted amendment, 2026-12-22). Its token is honoured on the entry port only, on a fixed list of routes by scope, Owner
@@ -6846,7 +6853,9 @@ components:
           - 'null'
           description: "On the read only: what the Bot's workers used. For the machine owner, and for a
             remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as
-            'What the workers of a wake used' in the RFC says (amendment, 2027-01-01)."
+            'What the workers of a wake used' in the RFC says (amendment, 2027-01-01). The row of a wake that a
+            remote owner credential sent names that credential in grant_id, as 'Waking and restarting its own Bots'
+            there says (amendment, 2027-01-01)."
         limits:
           type: object
     OwnerGoalMember:
@@ -7170,7 +7179,7 @@ components:
           minItems: 1
           uniqueItems: true
           items:
-            enum: [responses:write, approvals:answer, bots:manage, owner:read, bots:restart]
+            enum: [responses:write, approvals:answer, bots:manage, owner:read, bots:restart, bots:wake]
         expires_in_days:
           type: integer
           minimum: 1

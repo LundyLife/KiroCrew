@@ -951,7 +951,7 @@ Dashboard bell only; the panel always labels it "from \<app name>" and the app c
 |---|---|---|---|
 | `kind` | `owner_remote` | yes |  |
 | `client_name` | string | yes | The program's name, as the owner wants to read it in the grant list. The gateway takes only the printable ASCII characters from space to tilde (no tab, newline or other control character), and at least one that is not a space; any other name is 400 invalid_request. |
-| `scopes` | array of `responses:write`, `approvals:answer`, `bots:manage`, `owner:read`, `bots:restart` | yes |  |
+| `scopes` | array of `responses:write`, `approvals:answer`, `bots:manage`, `owner:read`, `bots:restart`, `bots:wake` | yes |  |
 | `expires_in_days` | integer (1 to 90) | no | Left out, 30. |
 
 ## CreateResponseCrew
@@ -1800,7 +1800,7 @@ A Bot's goal record as the dashboard's Goals tab reads it (GET /api/members/{slu
 | `removed_goal` | object or null | yes |  |
 | `goal_id` | string | no |  |
 | `dropped_characters` | array of string | no |  |
-| `spend` | object or null | no | On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01). |
+| `spend` | object or null | no | On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01). The row of a wake that a remote owner credential sent names that credential in grant_id, as 'Waking and restarting its own Bots' there says (amendment, 2027-01-01). |
 | `limits` | object | yes |  |
 
 ## OwnerBotHealth

@@ -169,6 +169,8 @@ async def _elsewhere_refusal(request: web.Request, operation: str) -> web.Respon
 
 async def renew_grant(request: web.Request) -> web.Response:
     """Give an ``owner_remote`` grant a new secret and a new expiry; answer the secret once."""
+    from kiro_crew.dashboard.crew_api_owner_bot_wake import cancel_refs_of
+
     if (denied := await _host_owner_refusal(request, RENEW_OPERATION)) is not None:
         return denied
     if (denied := await _elsewhere_refusal(request, RENEW_OPERATION)) is not None:
@@ -181,8 +183,15 @@ async def renew_grant(request: web.Request) -> web.Response:
     if (days := _days(body, entry.REMOTE_DEFAULT_DAYS)) is None:
         return _error(400, "invalid_request", "expires_in_days must be a whole number")
     grant_id, subject = request.match_info["grant_id"], str(request["user"])
+    state, loop = request.app.get("state"), asyncio.get_running_loop()
+
+    def keep(grant: str, seen: dict[str, Any]) -> None:
+        # A wake that only waits is in no record. Told before the new end is stored, so its
+        # refs are gone before anything can read that the credential works again.
+        if remote_woken.keep_end(grant, seen):
+            loop.call_soon_threadsafe(cancel_refs_of, state, grant)
+
     try:
-        keep = remote_woken.keep_end
         renewed = await asyncio.to_thread(
             lambda: entry.renew(
                 la.gateway_local_authorization(), grant_id, days, caller=subject, keep_end=keep

@@ -36,7 +36,9 @@ What this route serves so far:
   those same chat events for the chats its chat list shows
   (``crew_api_chat_list_events``, ``crew_api_chat_turn_events``) and
   ``bot.turn.completed`` for the turns its wakes
-  ran (``crew_api_bot_wake``). The ``bot`` parameter is not read.
+  ran (``crew_api_bot_wake``). The ``bot`` parameter is not read. The owner's
+  ``owner_remote`` credential reads the stream of its own grant alone, and of it the
+  ends of its wakes (``crew_api_owner_bot_wake``).
 * ``since=c``: the events with ``seq > c``, at most ``limit`` of them (0 to
   :data:`LIMIT_MAX`, default :data:`LIMIT_DEFAULT`). Without ``since``: only events
   from now on. ``410 resync_required`` for a cursor past the newest event, for one
@@ -110,6 +112,7 @@ from kiro_crew.dashboard.crew_api_instance_events import (
     is_stream_key,
 )
 from kiro_crew.dashboard.crew_api_owner import owner_route
+from kiro_crew.dashboard.crew_api_owner_remote import REMOTE_KEY
 from kiro_crew.dashboard.crew_api_response_reads import _Invalid, _whole_number
 from kiro_crew.dashboard.crew_api_response_records import RETENTION_LOCK, is_conversation_id
 from kiro_crew.dashboard.crew_api_scopes import (
@@ -308,14 +311,22 @@ async def _app_refusal(request: web.Request, conversation_id: str | None) -> web
     end is written only to a grant that holds its scope; a background turn's
     ``response.*`` end is always written and is left out when the stream is read, for a
     credential without ``conversations:read``.
+
+    The owner's ``owner_remote`` credential reads its own instance stream alone, whatever
+    the conversation is.
     """
-    credential = request.get(CREDENTIAL_KEY)
+    remote = request.get(REMOTE_KEY)
+    credential = request.get(CREDENTIAL_KEY) or remote
     if credential is None:
         return None
     needed = (CONVERSATION_SCOPE,) if conversation_id is not None else INSTANCE_SCOPES
     headers: dict[str, str] | None = None
-    if conversation_id is None and not is_stream_key(credential.grant_id):
-        # Not a grant local authorization made: it has no instance stream.
+    if (
+        remote is not None
+        if conversation_id is not None
+        else not is_stream_key(credential.grant_id)
+    ):
+        # Or not a grant local authorization made: it has no instance stream.
         refusal = Refusal("owner_only", APP_REFUSED, "owner_only")
         headers = {"X-Auth-Required": "true"}
     elif not set(needed) & set(credential.scopes):
@@ -344,9 +355,9 @@ async def _app_refusal(request: web.Request, conversation_id: str | None) -> web
 
 async def _chat_refusal(request: web.Request, conversation_id: str | None) -> web.Response | None:
     """Why the caller may not read a chat's stream, or ``None``: it serves the machine
-    owner alone (``403 owner_only`` to an app credential, whatever its scopes), and a
-    request names a chat or a conversation, not both (``400``)."""
-    if request.get(CREDENTIAL_KEY) is not None:
+    owner alone (``403 owner_only`` to an app or ``owner_remote`` credential, whatever its
+    scopes), and a request names a chat or a conversation, not both (``400``)."""
+    if request.get(CREDENTIAL_KEY) is not None or request.get(REMOTE_KEY) is not None:
         caller = str(request.get("user") or "unknown")
 
         def write() -> None:
@@ -439,7 +450,7 @@ async def _refusal_now(
     with every scope the stream uses, else ``None`` and the read's ``allowed`` row: a
     refused one has its ``denied`` row alone. *found* is whether the stream was there,
     ``None`` for a read that did not finish, which has no row."""
-    denied = await app_credential_refusal_for(request, stream.needs)
+    denied = await app_credential_refusal_for(request, stream.needs, remote=True)
     if denied is None and found is not None:
         await audit(request, OPERATION, f"{stream.named} found={'yes' if found else 'no'}")
     return denied
@@ -456,7 +467,7 @@ async def _judged(
     asks for any one scope, and waits while an App is being updated, so the stream's own
     scopes are asked for last too (:data:`crew_api_scopes.LAST_CHECK_KEY`)."""
     request[LAST_CHECK_KEY] = functools.partial(
-        app_credential_refusal_for, request, stream.needs, expired_ok=True
+        app_credential_refusal_for, request, stream.needs, expired_ok=True, remote=True
     )
     denied = await _refusal_now(request, stream, found)
     return answer if denied is None else denied
@@ -587,7 +598,7 @@ async def _events(request: web.Request) -> web.StreamResponse:
         stream = found
     elif conversation_id is None:
         try:
-            credential = request.get(CREDENTIAL_KEY)
+            credential = request.get(CREDENTIAL_KEY) or request.get(REMOTE_KEY)
             scopes = None if credential is None else credential.scopes
             stream = await asyncio.to_thread(
                 _instance_stream, store, caller.grant or OWNER_STREAM, scopes

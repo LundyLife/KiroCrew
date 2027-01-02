@@ -119,14 +119,17 @@ PINNED = {
         ("GET", "/v1/crew/info"),
     },
     "bots:restart": {("POST", BOT + "/restart"), ("GET", BOT + "/health")},
+    "bots:wake": {("POST", BOT + "/wake"), ("GET", BOT + "/health"), ("GET", "/v1/crew/events")},
 }
 ALL = sorted(PINNED)
-#: Every set of scopes a create takes: ``bots:restart`` comes only with ``bots:manage``.
+#: These come only with ``bots:manage``.
+WITH_MANAGE = {"bots:restart", "bots:wake"}
+#: Every set of scopes a create takes.
 SETS = [
     list(held)
     for size in range(1, len(ALL) + 1)
     for held in combinations(ALL, size)
-    if "bots:restart" not in held or "bots:manage" in held
+    if not WITH_MANAGE & set(held) or "bots:manage" in held
 ]
 
 
@@ -304,8 +307,7 @@ async def test_it_opens_and_reads_no_chat_of_the_owners(gateway, key) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("scope", ALL)
 async def test_a_scope_opens_its_own_routes_and_no_other_listed_one(gateway, scope) -> None:
-    # ``bots:restart`` is given only together with ``bots:manage``.
-    held = [scope, "bots:manage"] if scope == "bots:restart" else [scope]
+    held = [scope, "bots:manage"] if scope in WITH_MANAGE else [scope]
     token = await _token(gateway, await _made(gateway, scopes=held))
     opened = set().union(*(PINNED[name] for name in held))
     for method, path in sorted({key for keys in PINNED.values() for key in keys}):
@@ -492,6 +494,7 @@ async def test_a_whole_number_of_days_may_be_written_with_a_point(gateway) -> No
         ({"scopes": ["owner:read", "owner:read"]}, "scopes"),
         ({"scopes": ["bots:restart"]}, "bots:manage"),
         ({"scopes": ["bots:restart", "owner:read"]}, "bots:manage"),
+        ({"scopes": ["bots:wake", "approvals:answer"]}, "bots:manage"),
         ({"expires_in_days": 91}, "1 to 90"),
         ({"expires_in_days": 0}, "1 to 90"),
         ({"bots": ["writer"]}, "no bots"),

@@ -891,7 +891,7 @@ export type CreateOwnerRemoteGrantRequest = {
      */
     expires_in_days?: number;
     kind: 'owner_remote';
-    scopes: Array<'responses:write' | 'approvals:answer' | 'bots:manage' | 'owner:read' | 'bots:restart'>;
+    scopes: Array<'responses:write' | 'approvals:answer' | 'bots:manage' | 'owner:read' | 'bots:restart' | 'bots:wake'>;
 };
 
 /**
@@ -2371,7 +2371,7 @@ export type OwnerBotGoals = {
     };
     slug: string;
     /**
-     * On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01).
+     * On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01). The row of a wake that a remote owner credential sent names that credential in grant_id, as 'Waking and restarting its own Bots' there says (amendment, 2027-01-01).
      */
     spend?: {
         [key: string]: unknown;

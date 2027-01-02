@@ -83,9 +83,10 @@ REMOTE_SCOPES: Final = (
     "bots:manage",
     "owner:read",
     "bots:restart",
+    "bots:wake",
 )
 #: Those the route gives only together with ``bots:manage`` (its ``NEEDS_MANAGE``).
-REMOTE_NEEDS_MANAGE: Final = frozenset({"bots:restart"})
+REMOTE_NEEDS_MANAGE: Final = frozenset({"bots:restart", "bots:wake"})
 REMOTE_DAYS: Final = 30
 REMOTE_DAYS_MAX: Final = 90
 #: Line and paragraph separators that safe_terminal_line leaves as written.

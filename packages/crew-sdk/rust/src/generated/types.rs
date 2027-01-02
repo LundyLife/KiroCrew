@@ -4028,6 +4028,8 @@ pub enum CreateOwnerRemoteGrantRequestScopesItem {
     OwnerRead,
     #[serde(rename = "bots:restart")]
     BotsRestart,
+    #[serde(rename = "bots:wake")]
+    BotsWake,
 }
 impl ::std::convert::TryFrom<&str> for CreateOwnerRemoteGrantRequestScopesItem {
     type Error = self::error::ConversionError;
@@ -4051,6 +4053,7 @@ impl ::std::fmt::Display for CreateOwnerRemoteGrantRequestScopesItem {
             Self::BotsManage => f.write_str("bots:manage"),
             Self::OwnerRead => f.write_str("owner:read"),
             Self::BotsRestart => f.write_str("bots:restart"),
+            Self::BotsWake => f.write_str("bots:wake"),
         }
     }
 }
@@ -4063,6 +4066,7 @@ impl ::std::str::FromStr for CreateOwnerRemoteGrantRequestScopesItem {
             "bots:manage" => Ok(Self::BotsManage),
             "owner:read" => Ok(Self::OwnerRead),
             "bots:restart" => Ok(Self::BotsRestart),
+            "bots:wake" => Ok(Self::BotsWake),
             _ => Err("invalid value".into()),
         }
     }
@@ -9984,7 +9988,7 @@ pub struct OwnerBotGoals {
     pub reports: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     pub schedules: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub slug: ::std::string::String,
-    #[doc = "On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01)."]
+    #[doc = "On the read only: what the Bot's workers used. For the machine owner, and for a remote owner credential with owner:read, it also carries wakes, wakes_omitted and no_wake_credits, as 'What the workers of a wake used' in the RFC says (amendment, 2027-01-01). The row of a wake that a remote owner credential sent names that credential in grant_id, as 'Waking and restarting its own Bots' there says (amendment, 2027-01-01)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub spend: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     /// Fields the spec does not list, as the server sent them.

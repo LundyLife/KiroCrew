@@ -238,6 +238,13 @@ async def mark(state: Any, root: str, grant: str, told: int) -> bool:
     return True
 
 
+def stands(root: str, grant: str) -> bool:
+    """Whether the Bot chat *root* is under credential *grant*, which has not ended. Memory
+    only: asked right before its wake's turn starts."""
+    row = _row(_root_of(root) or "")
+    return row is not None and row["grant"] == grant and row["stage"] == WOKEN
+
+
 def moved(old: str, new: str) -> None:
     """The Bot of chat *old* gets the chat *new*: its record names both from now on. Asked before
     anything else says so. Raises while an end is applied. BLOCKING."""
@@ -426,26 +433,33 @@ def _tell(grant: str, why: str) -> None:
 
 
 def grant_ended(state: Any, grant: str, why: str = "") -> None:
-    """Credential *grant* was revoked or paused, and *why* when the caller knows: its Bots stop.
-    The watch writes it down; until then :func:`keep_end` lets nobody give the credential back."""
+    """Credential *grant* was revoked or paused, or its time is over: its waiting wakes run no
+    turn and its Bots stop, whatever becomes of it later. The first call says *why* when its
+    caller knows. The watch writes it down; until then :func:`keep_end` lets nobody give the
+    credential back."""
+    from kiro_crew.dashboard.crew_api_owner_bot_wake import cancel_refs_of
+
+    cancel_refs_of(state, grant)
     _tell(grant, why)
     _watch(state).look.set()
 
 
-def keep_end(grant: str, seen: _Row | None = None) -> None:
+def keep_end(grant: str, seen: _Row | None = None) -> str:
     """Before the owner resumes or renews credential *grant*: an end of it that its Bots still
-    have to take is on disk, else this raises. Nothing tells of it afterwards. *seen*: its record,
-    from a caller that holds the record's lock. BLOCKING."""
+    have to take is on disk, else this raises. Nothing tells of it afterwards. Returns why it had
+    ended, ``""`` when it works. *seen*: its record, from a caller that holds the record's lock.
+    BLOCKING."""
     from kiro_crew.dashboard import local_authorization as la
 
     seen = _read(grant) if seen is None else seen
     if seen.get("kind") != la.KIND_OWNER_REMOTE:
-        return
+        return ""
     load()
     if why := _why(seen):
         _tell(grant, why)
     if not _write_ends():
         raise OSError("the end of the credential cannot be stored")
+    return why
 
 
 def ending(root: str) -> bool:
@@ -681,6 +695,7 @@ async def _look(state: Any, watch: _Watch) -> float | None:
     wait = LOOK_SECS if restored else RESTORE_LOOK_SECS
     for root, row in list((_active() or {}).items()):
         if row["stage"] == WOKEN:
+            told = ends_told(row["grant"])
             try:
                 ends = await asyncio.to_thread(_ends_at, row["grant"])
             except Exception:  # noqa: BLE001 - the record of grants: not known to have ended
@@ -692,7 +707,10 @@ async def _look(state: Any, watch: _Watch) -> float | None:
                 watch.standing.add(row["grant"])
                 wait = min(wait, left)
                 continue
-            _tell(row["grant"], _why(await asyncio.to_thread(_view, row["grant"])))
+            why = _why(await asyncio.to_thread(_view, row["grant"]))
+            # Told meanwhile (:func:`keep_end`), it may be renewed: what it sent since is not ended.
+            if ends_told(row["grant"]) == told and stands(root, row["grant"]):
+                grant_ended(state, row["grant"], why)
         if restored and root not in watch.ending:
             watch.ending[root] = task = _keep(state, asyncio.create_task(_end(state, root)))
             task.add_done_callback(partial(_over, watch.ending.pop, watch, root))

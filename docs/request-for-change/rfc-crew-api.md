@@ -1450,7 +1450,7 @@ sign-off, and can be withdrawn.
    gateway's older shapes, not the contract's error body. The route's description lists each one.
 
 Amendment, 2027-01-01, accepted by maintainer buluoray on 2027-01-01, as recorded in
-https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525; not built yet: a
+https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525: a
 [remote owner credential](#remote-owner-credential) with `bots:wake` may call the Owner route too,
 through the entry port, for the Bots it made. "Waking and restarting its own Bots" there says what
 differs. Every other forwarded request stays 403 `owner_only`.
@@ -1866,6 +1866,7 @@ port and answer nothing, because every Owner route is 403 there.
    | `bots:manage` | `GET`, `PUT`, `PATCH` and `DELETE /v1/crew/owner/bots/{slug}` |
    | `owner:read` | `GET /v1/crew/owner/bots`, `GET /v1/crew/owner/bots/{slug}` and its `goals`, `GET /v1/crew/info` |
    | `bots:restart` | `POST /v1/crew/owner/bots/{slug}/restart`, `GET /v1/crew/owner/bots/{slug}/health` |
+   | `bots:wake` | `POST /v1/crew/owner/bots/{slug}/wake`, `GET /v1/crew/owner/bots/{slug}/health`, `GET /v1/crew/events` for its own instance stream |
 
    For this credential the table replaces the scopes that
    [The Public endpoints](#31-the-public-endpoints) names for the same routes.
@@ -1918,10 +1919,9 @@ listed.
 
 **Waking and restarting its own Bots** (amendment, 2027-01-01, accepted by maintainer buluoray on
 2027-01-01, as recorded in
-https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525). `bots:restart` is
-built. `bots:wake` is not built yet: no credential can hold it, and the wake route and the event
-stream answer this credential 403 `owner_only`. A program of the owner's in another container or on
-another machine can make a Bot, see whether it is stuck and restart it, but it cannot wake it.
+https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525). Items 1
+to 9 are built. A program of the owner's in another container or on another machine can make a Bot,
+wake it, see whether it is stuck and restart it.
 
 1. **Two more scopes.**
    - `bots:wake`: `POST /v1/crew/owner/bots/{slug}/wake`, `GET /v1/crew/owner/bots/{slug}/health`, and
@@ -2092,8 +2092,7 @@ It is the machine owner's alone; an app reads the feature `bot_health` of `GET /
 as `false`.
 
 Amendment, 2027-01-01, accepted by maintainer buluoray on 2027-01-01, as recorded in
-https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525; built for
-`bots:restart`, not yet for `bots:wake`: a
+https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525: a
 [remote owner credential](#remote-owner-credential) with `bots:wake` or `bots:restart` may read it
 for the Bots it made.
 

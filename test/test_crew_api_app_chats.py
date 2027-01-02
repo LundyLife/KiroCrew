@@ -149,7 +149,7 @@ async def _identity(request: web.Request, handler: Any) -> web.StreamResponse:
         request["app"] = f"local-grant:{grant}"
         request["is_dashboard_user"] = False
         request[CREDENTIAL_KEY] = SimpleNamespace(
-            grant_id=grant, scopes=scopes, entitlements=frozenset()
+            grant_id=grant, scopes=scopes, entitlements=frozenset(), kind=la.KIND_INSTALLED
         )
     return await handler(request)
 

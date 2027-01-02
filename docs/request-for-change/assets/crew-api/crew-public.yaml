@@ -1935,7 +1935,12 @@ paths:
         measured data behind it), and never the full text; read it from GET
         /v1/crew/channels/{channel_id}/messages/{message_id}. (3) An approval a channel turn waits on is sent as
         approval.requested with `channel` and `approval_id`, and is answered at POST
-        /v1/crew/owner/approvals/{approval_id}/decision. Not served: no channel event is sent yet.'
+        /v1/crew/owner/approvals/{approval_id}/decision. Not served: no channel event is sent yet.
+        Amendment, 2027-01-01, a refinement of the RFC amendment accepted by maintainer buluoray on 2027-01-01, as recorded in https://github.com/kirodotdev/KiroCrew/pull/63634#issuecomment-8286368525: a remote owner credential (RFC, "Remote owner credential") is served
+        too, with bots:wake, on its own instance stream alone. It is sent one bot.turn.completed for each of its
+        wakes that ended, and no other event. With `chat` or `conversation` the answer is 403 owner_only. An open
+        stream ends when the access token it was opened with ends, and when the credential stops working or is
+        renewed. The program then connects again with a new token and the last `seq` it read.'
   /v1/crew/approvals:
     get:
       operationId: get_v1_crew_approvals

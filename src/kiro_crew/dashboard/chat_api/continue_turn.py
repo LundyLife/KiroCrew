@@ -178,7 +178,9 @@ async def api_chat_slot_continue(request: web.Request) -> web.Response:
                     if ended:  # here, so a request that is cut does it too
                         await remote_woken.clear_again(state, ended[0], {}, key)
 
-            taking, turns = asyncio.ensure_future(release(slot.key)), slot._turns_started
+            turns = slot._turns_started
+            crew_pause.releasing_at(slot.key, turns)
+            taking = asyncio.ensure_future(release(slot.key))
 
             async def hold_again(cut: Any, member: Any = slot) -> None:
                 # Cut or refused before a turn of this member starts: the pause still owes it.

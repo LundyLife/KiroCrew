@@ -30,7 +30,7 @@ Endpoints an app calls with a credential the user granted it.
 | [`GET /v1/models`](public-models.md#get-v1models) | List the agents and Bots the caller can use | Available now: owner, remote owner credential and apps | stable |
 | [`GET /v1/crew/capabilities`](public-crew.md#get-v1crewcapabilities) | Capability negotiation | Available now: owner and apps | preview |
 | [`GET /v1/crew/info`](public-crew.md#get-v1crewinfo) | Instance information | Available now: owner, remote owner credential and apps | preview |
-| [`GET /v1/crew/events`](public-events.md#get-v1crewevents) | In-instance event stream (conversation stream or instance stream) | Available now: owner and apps | preview |
+| [`GET /v1/crew/events`](public-events.md#get-v1crewevents) | In-instance event stream (conversation stream or instance stream) | Available now: owner, remote owner credential and apps | preview |
 | [`GET /v1/crew/approvals`](public-approvals.md#get-v1crewapprovals) | List approvals (read only) | Available now: owner and apps | preview |
 | [`GET /v1/crew/approvals/{approval_id}`](public-approvals.md#get-v1crewapprovalsapproval_id) | Read one approval | Available now: owner and apps | preview |
 | [`POST /v1/crew/approvals/{approval_id}/decision`](public-approvals.md#post-v1crewapprovalsapproval_iddecision) | Answer an approval (embed credential only) | Available now: the embed page only | preview |
@@ -138,7 +138,7 @@ Endpoints for the owner of this Kiro Crew, never for an app. Every path starts w
 | [`PATCH /v1/crew/owner/bots/{slug}`](owner-bots.md#patch-v1crewownerbotsslug) | Change one Bot's configuration (Owner view) | Available now: owner and remote owner credential | experimental |
 | [`DELETE /v1/crew/owner/bots/{slug}`](owner-bots.md#delete-v1crewownerbotsslug) | Remove one Bot (Owner view) | Available now: owner and remote owner credential | experimental |
 | [`POST /v1/crew/owner/bots/{slug}/avatar`](owner-bots.md#post-v1crewownerbotsslugavatar) | Stage a picture for one Bot (Owner view) | Available now: owner only | experimental |
-| [`POST /v1/crew/owner/bots/{slug}/wake`](owner-bots.md#post-v1crewownerbotsslugwake) | Wake a Bot in its own chat (Owner view) | Available now: owner only | experimental |
+| [`POST /v1/crew/owner/bots/{slug}/wake`](owner-bots.md#post-v1crewownerbotsslugwake) | Wake a Bot in its own chat (Owner view) | Available now: owner and remote owner credential | experimental |
 | [`GET /v1/crew/owner/bots/{slug}/health`](owner-bots.md#get-v1crewownerbotsslughealth) | Whether a Bot's own chat is moving (Owner view) | Available now: owner and remote owner credential | experimental |
 | [`POST /v1/crew/owner/bots/{slug}/restart`](owner-bots.md#post-v1crewownerbotsslugrestart) | Give a Bot's own chat another engine process (Owner view) | Available now: owner and remote owner credential | experimental |
 | [`GET /v1/crew/owner/bots/{slug}/mcp-servers`](owner-bots.md#get-v1crewownerbotsslugmcp-servers) | A Bot's own MCP servers (Owner view) | Available now: owner only | experimental |

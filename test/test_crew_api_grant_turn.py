@@ -678,7 +678,7 @@ async def test_a_kept_result_that_names_another_callers_turn_is_gone_to_this_one
         request.get = {CREDENTIAL_KEY: credential, "user": "x"}.get
         return request
 
-    other = SimpleNamespace(grant_id=OTHER_GRANT)
+    other = SimpleNamespace(grant_id=OTHER_GRANT, kind="entry")
     assert await replay_turn(asking(other), mine["id"], False) is None
     assert await replay_turn(asking(other), owners["id"], False) is None
     assert await replay_turn(asking(None), mine["id"], False) is None

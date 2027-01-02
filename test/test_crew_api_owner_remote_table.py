@@ -54,6 +54,9 @@ OK = (200, None)
 MALFORMED = (400, "invalid_request")
 UNSERVED = (422, "capability_unavailable")
 FORBIDDEN = (403, "insufficient_scope")
+OWNER_ONLY = (403, "owner_only")
+WOKEN = (202, None)
+EVENTS, WAKE = "/v1/crew/events", ("POST", BOT + "/wake")
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
 FORMAT = {"type": "json_schema", "name": "answer", "schema": SCHEMA}
 
@@ -164,6 +167,23 @@ TABLE: dict[tuple[str, str], dict[str, list[tuple[Any, tuple[int, str | None]]]]
         "member": [(remote_tests.NEW, (409, "no_chat")), ("nobody", (404, "not_found"))],
         "Idempotency-Key": [("night-1", (409, "no_chat"))],
     },
+    WAKE: {
+        "": [(None, WOKEN)],
+        "ref": [("msg_2", WOKEN), ("no spaces", MALFORMED)],
+        "member": [("builder", WOKEN), ("nobody", (404, "not_found"))],
+        "Idempotency-Key": [("night-1", WOKEN)],
+    },
+    ("GET", EVENTS): {
+        "": [(None, OK)],
+        "conversation": [("conv_" + "a" * 24, OWNER_ONLY)],
+        "chat": [("chat_" + "a" * 24, OWNER_ONLY)],
+        # Not read: its stream holds the wakes of its own Bots alone.
+        "bot": [("nobody", OK)],
+        "since": [("0", OK), ("x", MALFORMED)],
+        "limit": [("1", OK), ("1001", MALFORMED)],
+        "wait": [("0", OK), ("31", MALFORMED)],
+        "Last-Event-ID": [("0", OK)],
+    },
 }
 SETS = remote_tests.SETS
 
@@ -209,6 +229,10 @@ ROWS += [
     for route in (("PUT", BOT), ("PATCH", BOT))
     for field in sorted(_operation(route)[1] - set(TABLE[route]))
 ]
+#: The rows ``test_crew_api_owner_remote_wake.py`` sends, on its real chats and grants.
+WAKE_ROWS = [row for row in ROWS if row.values[0] in (WAKE, ("GET", EVENTS))]
+#: The rows sent below.
+HERE = [row for row in ROWS if row not in WAKE_ROWS]
 
 
 def test_the_rfc_lists_the_routes_the_gate_lets_in() -> None:
@@ -297,7 +321,7 @@ def _request(route, field, value, base) -> dict[str, Any]:
     sent: dict[str, Any] = {"params": {}, "headers": {}, "json": dict(base) if body else None}
     if field in body:
         sent["json"][field] = value
-    elif field == "Idempotency-Key":
+    elif field in ("Idempotency-Key", "Last-Event-ID"):
         sent["headers"][field] = value
     elif field in beside:
         sent["params"][field] = value
@@ -313,7 +337,7 @@ def _least(route) -> frozenset[str]:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("route", "field", "value", "answer"), [r for r in ROWS if not r.values[0][1].startswith(BOTS)]
+    ("route", "field", "value", "answer"), [r for r in HERE if not r.values[0][1].startswith(BOTS)]
 )
 async def test_a_route_answers_its_row(
     client, held, monkeypatch, route, field, value, answer
@@ -352,7 +376,7 @@ def _bot_routes() -> list[tuple[str, str, Any]]:
 
 
 @pytest.mark.parametrize(
-    ("route", "field", "value", "answer"), [r for r in ROWS if r.values[0][1].startswith(BOTS)]
+    ("route", "field", "value", "answer"), [r for r in HERE if r.values[0][1].startswith(BOTS)]
 )
 def test_a_bot_route_answers_its_row(bot, route, field, value, answer) -> None:
     method, path = route

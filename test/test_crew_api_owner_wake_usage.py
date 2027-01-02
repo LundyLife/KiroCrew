@@ -728,7 +728,7 @@ async def test_what_was_used_is_kept_before_the_event_is_written(
         real(*args, **data)
 
     monkeypatch.setattr(log, "announce", announce)
-    owner_wake._write_ends(BOT, ["a", "b"], "completed", {"turn_refs": ["a", "b"]})
+    owner_wake._write_ends(OWNER, BOT, ["a", "b"], "completed", {"turn_refs": ["a", "b"]})
     assert found == [True, True]
 
 
@@ -738,7 +738,7 @@ async def test_the_largest_turn_a_wake_can_write_is_read_back(world) -> None:  #
     refs = [f"{n:02d}" + "r" * 62 for n in range(app_bot_wake.MAX_PENDING_REFS)]
     longest = {name: "m" * tee.MAX_NAME_CHARS for name in RAN_ON}
     used = {"turn_refs": refs, **longest, "usage": {"credits": 0.25}}
-    owner_wake._write_ends(BOT, refs, "completed", used)
+    owner_wake._write_ends(OWNER, BOT, refs, "completed", used)
     events = _events()
     assert [e["wake_ref"] for e in events] == refs
     assert all(e["turn_refs"] == refs for e in events)

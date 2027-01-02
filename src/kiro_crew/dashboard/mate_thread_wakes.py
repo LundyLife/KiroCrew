@@ -1214,6 +1214,11 @@ async def _flush(state: Any, key: str) -> bool:
             if getattr(slot, "is_closing", False):
                 # A close is under way and may yet be refused: the refs stay.
                 return _fenced(state, key, slot)
+            if not owner_wake.covered(key, owner):
+                # A remote credential's: its end must be able to stop the turn first.
+                if await owner_wake.cover(state, key, owner):
+                    continue
+                return False
             if not owner_wake.start_turn(state, slot, owner):
                 # A pause landed first: the refs stay, and Resume schedules this again.
                 return False

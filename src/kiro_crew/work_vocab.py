@@ -209,8 +209,9 @@ def coerce_dispatch_tags(raw: object) -> tuple[str, ...]:
     return tuple(out)
 
 
-#: Longest wake ref an item keeps; the wake route accepts nothing longer.
-WORK_MAX_WAKE_REF_CHARS: int = 64
+#: Longest wake ref an item keeps: a ref, which the wake route takes up to 64 characters of,
+#: behind the id of the remote credential that sent it (``crew_api_owner_bot_wake.turn_ref``).
+WORK_MAX_WAKE_REF_CHARS: int = 96
 
 #: Fields a conductor action may set on an item. What the write route logs from
 #: the committed item is what the fold applies to the rebuilt one; the two read

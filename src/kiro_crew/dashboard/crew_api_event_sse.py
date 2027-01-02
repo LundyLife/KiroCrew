@@ -61,6 +61,7 @@ from kiro_crew.dashboard.crew_api_errors import (
     request_id_for,
 )
 from kiro_crew.dashboard.crew_api_event_records import SCANNED, EventLog, Resync
+from kiro_crew.dashboard.crew_api_owner_remote import REMOTE_KEY
 from kiro_crew.dashboard.crew_api_response_stream import writes
 from kiro_crew.dashboard.crew_api_scopes import CREDENTIAL_KEY
 from kiro_crew.dashboard.crew_api_stream_pool import stream_ask
@@ -140,10 +141,12 @@ async def credential_still_valid(request: web.Request, needs: Collection[str]) -
     An app credential of local authorization publishes no ``auth_token``: it is
     judged again by :func:`crew_api_auth.app_credential_refusal_for`, so a grant the
     owner revoked or paused, a token past its expiry, and a credential that lost one
-    of *needs*, the scopes that choose the stream's events, end the stream.
+    of *needs*, the scopes that choose the stream's events, end the stream. So is the
+    owner's ``owner_remote`` credential, whose renewal ends it too.
     """
-    if request.get(CREDENTIAL_KEY) is not None:
-        return await crew_api_auth.app_credential_refusal_for(request, needs) is None
+    if request.get(CREDENTIAL_KEY) is not None or request.get(REMOTE_KEY) is not None:
+        refused = await crew_api_auth.app_credential_refusal_for(request, needs, remote=True)
+        return refused is None
     token = str(request.get("auth_token") or "")
     if not token:
         return True
