@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import assert_rejected_without_backtracking
+from kiro_crew.security import soft_confirm
 from kiro_crew.subagent_manager.calls_that_end import call_ends, command_ends
 
 HOME = "/work/shop"
@@ -1302,9 +1303,13 @@ def test_a_line_longer_than_what_is_read_keeps_its_card():
     ],
 )
 def test_a_crafted_line_is_read_in_bounded_time(start, pump, end):
-    assert_rejected_without_backtracking(
-        lambda line: command_ends(line, HOME), lambda n: start + pump * n + end
-    )
+    def read(line: str) -> None:
+        # Cloud rows are kept for lines up to 4,096 characters only. A short line read again would
+        # cost half of its first read, and the longer one would look twice as steep as it is.
+        soft_confirm._cached_rows.cache_clear()
+        command_ends(line, HOME)
+
+    assert_rejected_without_backtracking(read, lambda n: start + pump * n + end)
 
 
 def _call(command="", **fields):
