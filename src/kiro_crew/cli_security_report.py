@@ -86,7 +86,7 @@ def _audit_chain() -> dict[str, Any]:
     fact: dict[str, Any] = {"state": result.status, "valid": result.valid}
     fact.update(entries=result.total, history_verifiable=verifiable)
     if not verifiable:
-        fact["reason"] = str(result.reason)[:200]
+        fact["reason"] = str(result.reason)[:400]
     return fact
 
 
@@ -162,7 +162,8 @@ def _line(name: str, fact: dict[str, Any]) -> str:
     if fact["status"] != "ok":
         return safe_terminal_line(f"{name.replace('_', ' ')}: unavailable ({fact['reason']})")
     shown = {k: "no limit" if v is None else v for k, v in fact.items()}
-    return safe_terminal_line(f"{name.replace('_', ' ')}: {_LINES[name].format_map(shown)}")
+    why = f". {fact['reason']}" if name == "audit_chain" and "reason" in fact else ""
+    return safe_terminal_line(f"{name.replace('_', ' ')}: {_LINES[name].format_map(shown)}{why}")
 
 
 def _digest(value: object) -> str:
