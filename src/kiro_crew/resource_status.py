@@ -89,6 +89,7 @@ from kiro_crew.resource_status_agent_ceiling import AgentCeiling, gb_text
 from kiro_crew.resource_status_agent_ceiling import read_agent_ceiling as _read_agent_ceiling
 from kiro_crew.resource_status_gateway_cap import GatewayCap
 from kiro_crew.resource_status_gateway_cap import read_gateway_cap as _read_gateway_cap
+from kiro_crew.resource_status_wsl import wsl_host_drive_lines
 
 logger = logging.getLogger(__name__)
 
@@ -1013,10 +1014,12 @@ def temp_headroom_lines() -> list[str]:
     """The pull tool's temp-space block, plus a guidance line when one is low.
 
     Empty when no root can be measured, so an unreadable root prints nothing
-    rather than an "unknown" line on every call.
+    rather than an "unknown" line on every call. Under WSL the Windows drive
+    behind the distro is listed too (:func:`wsl_host_drive_lines`).
     """
     readings = [r for r in (temp_headroom(root) for root in temp_roots()) if r is not None]
-    if not readings:
+    drive = wsl_host_drive_lines()
+    if not readings and not drive:
         return []
     scratch_root = _caller_scratch_root()
 
@@ -1026,6 +1029,7 @@ def temp_headroom_lines() -> list[str]:
 
     lines = ["Temp space (advisory):"]
     lines.extend(f"  {shown(r.root)}: {r.text()}" for r in readings)
+    lines.extend(drive[:1])
     low = [r.root for r in readings if r.low]
     if low:
         lines.append(
@@ -1034,6 +1038,7 @@ def temp_headroom_lines() -> list[str]:
             "that put a HOME or "
             f"caches there; {_temp_alternative(low)}"
         )
+    lines.extend(drive[1:])
     return lines
 
 

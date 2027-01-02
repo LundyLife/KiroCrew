@@ -642,6 +642,7 @@
    "kiro_crew.resource_status_agent_ceiling",
    "kiro_crew.resource_status_gateway_cap",
    "kiro_crew.resource_status_memory_pill",
+   "kiro_crew.resource_status_wsl",
    "kiro_crew.sandbox",
    "kiro_crew.sandbox_aliases",
    "kiro_crew.sandbox_argv",
