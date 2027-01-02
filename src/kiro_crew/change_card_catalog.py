@@ -899,6 +899,7 @@ MEMORY_ROUTES: frozenset[tuple[str, str]] = HOOKED_ROUTES - {
 
 if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and IDEs
     from kiro_crew.change_card_catalog_kinds import (  # noqa: F401
+        _APP_ACCESS_PREVIEWS,
         _APP_NAME_RE,
         _AT_FIELD,
         _AT_RE,
