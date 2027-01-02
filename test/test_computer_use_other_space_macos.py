@@ -34,6 +34,7 @@ from test_desktop_agent_drawing import (  # noqa: F401 -- the fixtures are reque
 from kiro_crew.computer_use import (
     apps_macos,
     backend,
+    capture_bound,
     capture_macos,
     enable_state,
     floors,
@@ -68,6 +69,7 @@ from kiro_crew.computer_use.types import (
 )
 from kiro_crew.testing.clock import ManualClock
 from kiro_crew.testing.synthetic_credentials import github_classic
+from kiro_crew.testing.wait import default_timeout
 
 # The ``fakes`` fixture replaces ctypes.CDLL and find_library, so the shared macOS handle
 # caches are put back after each test (see conftest.py).
@@ -729,6 +731,7 @@ class TestAWebPage:
             return b"\xff\xd8\xffjpeg", 10, 10
 
         monkeypatch.setattr(macos_ffi, "capture_window_jpeg", capture)
+        monkeypatch.setattr(capture_bound, "CAPTURE_DEADLINE_SECS", default_timeout())
         monkeypatch.setattr(
             capture_macos.capture_identity,
             "capture_unchanged",

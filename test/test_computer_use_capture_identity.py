@@ -14,12 +14,13 @@ import ast
 import dataclasses
 import importlib
 import inspect
+import threading
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
-from kiro_crew.computer_use import capture_macos, macos_ffi, render
+from kiro_crew.computer_use import capture_bound, capture_macos, macos_ffi, render
 from kiro_crew.computer_use.types import (
     DEFAULT_TEXT_LIMIT,
     SCREENSHOT_DIR_NAME,
@@ -28,6 +29,8 @@ from kiro_crew.computer_use.types import (
     Snapshot,
     SnapshotRequest,
 )
+from kiro_crew.testing.clock import ManualClock
+from kiro_crew.testing.wait import default_timeout
 
 _PID = 1041
 _WINDOW_ID = 8801
@@ -167,6 +170,7 @@ def encodes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         return _JPEG, 1280, 1008
 
     monkeypatch.setattr(macos_ffi, "capture_window_jpeg", _capture)
+    monkeypatch.setattr(capture_bound, "CAPTURE_DEADLINE_SECS", default_timeout())
     return runs
 
 
@@ -221,6 +225,27 @@ class TestMacosCapture:
         result = capture_macos.capture_snapshot_image(_snapshot())
         assert result.image_path
         assert len(encodes) == 2
+
+    def test_the_second_capture_has_only_the_rest_of_the_time(self, ci, monkeypatch):
+        """So a read waits for the two of them as long as for one."""
+        clock, waits = ManualClock(), []
+        clock.install(monkeypatch, capture_macos)
+        limit = capture_bound.CAPTURE_DEADLINE_SECS
+
+        def _capture(window_id: int, *, max_px: int, quality: float):
+            clock.advance(limit - 1)
+            return _JPEG, 1280, 1008
+
+        def _wait_done(_key: int, done: threading.Event, timeout: float) -> bool:
+            waits.append(timeout)
+            return done.wait(default_timeout())
+
+        monkeypatch.setattr(macos_ffi, "capture_window_jpeg", _capture)
+        monkeypatch.setattr(capture_bound, "_wait_done", _wait_done)
+        _reads(monkeypatch, [_at(ci), _at(ci, _THERE), _at(ci, _THERE), _at(ci, _THERE)])
+        frame = capture_macos.capture_window_frame(_snapshot(), max_px=800, quality=60)
+        assert frame.image_jpeg == _JPEG
+        assert waits == [limit, 1]
 
     def test_a_window_that_kept_moving_is_dropped_with_its_reason(
         self, ci, window_changed, spool, encodes, monkeypatch

@@ -34,6 +34,7 @@ from unittest.mock import patch
 import pytest
 
 from kiro_crew.computer_use import (
+    capture_bound,
     capture_identity,
     capture_macos,
     capture_windows,
@@ -70,6 +71,7 @@ from kiro_crew.computer_use.types import (
 from kiro_crew.computer_use.windows_driver import WindowsBackend
 from kiro_crew.testing.fake_computer_use import FakeComputerUseBackend
 from kiro_crew.testing.ids import unallocatable_pids
+from kiro_crew.testing.wait import default_timeout
 
 #: The window's owner, and another process the re-check reads it under.
 _PID, _OTHER_PID = unallocatable_pids(2)
@@ -121,6 +123,7 @@ class Desk:
         monkeypatch.setattr(macos_ffi, "window_identity", self._read)
         monkeypatch.setattr(macos_ffi, "preflight_screen_capture", lambda: True)
         monkeypatch.setattr(macos_ffi, "capture_window_jpeg", self._encode)
+        monkeypatch.setattr(capture_bound, "CAPTURE_DEADLINE_SECS", default_timeout())
         monkeypatch.setattr(macos_ffi, "shots_dir_default", lambda: str(spool))
         monkeypatch.setattr(capture_macos, "persist_jpeg", self._persist)
 

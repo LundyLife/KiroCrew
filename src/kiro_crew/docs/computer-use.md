@@ -1435,6 +1435,12 @@ an alert, ends there: the agent is told it may have landed and checks the window
 before it clicks again, and it does not try another way to click the same
 control.
 
+**On a Mac the agent gets no pictures any more.** macOS mixes up two processes of one
+Python program that both take pictures, such as two gateways of one installation, or a
+gateway and `kirocrew computer call` in a terminal. Then neither gets any. The agent is
+told so after 5 seconds at most and works from the controls it read. Stop one of the
+two, and pictures come again within about half a minute.
+
 **The desktop session reads Background service (Session 0).** Kiro Crew is
 running as a background service, which has no desktop. Start Kiro Crew from your
 signed-in Windows desktop instead, then choose **Check again**.

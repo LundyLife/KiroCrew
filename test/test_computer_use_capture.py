@@ -38,7 +38,7 @@ import pytest
 from regex_structure_helpers import unbounded_repeat_bodies
 
 from kiro_crew import platform_compat
-from kiro_crew.computer_use import capture_macos, macos_ffi
+from kiro_crew.computer_use import capture_bound, capture_macos, macos_ffi, stuck_windows
 from kiro_crew.computer_use.capture_identity import WindowIdentity
 from kiro_crew.computer_use.types import (
     DEFAULT_SCREENSHOT_JPEG_QUALITY,
@@ -56,6 +56,7 @@ from kiro_crew.computer_use.types import (
     ElementRec,
     Snapshot,
 )
+from kiro_crew.testing.wait import default_timeout, wait_until
 
 _JPEG = b"\xff\xd8\xff\xc0\x00\x11\x08\x03\xf0\x05\x00\x03\x01\x11\x00\xff\xd9"
 _WINDOW_ID = 8801
@@ -96,6 +97,7 @@ def _steady_window(_floor_monkeypatch: pytest.MonkeyPatch) -> None:
     steady = WindowIdentity(pid=_APP.pid, layer=0, bounds=(0.0, 0.0, 900.0, 600.0))
     _floor_monkeypatch.setattr(macos_ffi, "window_identity", lambda window_id: steady)
     _floor_monkeypatch.setattr(macos_ffi, "preflight_screen_capture", lambda: True)
+    _floor_monkeypatch.setattr(capture_bound, "CAPTURE_DEADLINE_SECS", default_timeout())
 
 
 @pytest.fixture
@@ -708,6 +710,65 @@ def test_capture_never_raises_when_the_native_call_fails(
     monkeypatch.setattr(macos_ffi, "capture_window_jpeg", _boom)
     snap = _snapshot()
     _dropped(snap, capture_macos.capture_snapshot_image(snap))
+
+
+def test_a_capture_that_macos_does_not_answer_costs_the_reads_only_their_picture(
+    spool: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """One service of macOS makes the pictures of all windows, and it can go silent.
+
+    The read that waits for it is given up, the next one is refused at once though it
+    names another window, and pictures come again once the late capture is back.
+    """
+    reader, asked = threading.current_thread(), []
+    started, answer = threading.Event(), threading.Event()
+
+    def _capture(window_id: int, **_kw: object) -> tuple[bytes, int, int]:
+        asked.append(window_id)
+        started.set()
+        if threading.current_thread() is reader:
+            pytest.fail("the read itself waits for macOS")
+        assert answer.wait(default_timeout())
+        return _JPEG, 1280, 1008
+
+    def _wait_done(_key: int, done: threading.Event, timeout: float) -> bool:
+        # The time is up as soon as the capture runs, so nothing here waits on the clock.
+        assert started.wait(default_timeout())
+        started.clear()
+        return answer.is_set() and done.wait(timeout)
+
+    def _again() -> Snapshot:
+        raise AssertionError("read again for a picture that is not there")
+
+    monkeypatch.setattr(macos_ffi, "capture_window_jpeg", _capture)
+    monkeypatch.setattr(capture_bound, "_wait_done", _wait_done)
+    try:
+        for window_id in (_WINDOW_ID, _WINDOW_ID + 1):
+            snap = _snapshot(window_id=window_id)
+            _dropped(snap, capture_macos.capture_snapshot_image(snap, walk_again=_again))
+        assert asked == [_WINDOW_ID]
+    finally:
+        answer.set()
+    wait_until(lambda: not stuck_windows._held)
+    assert capture_macos.capture_snapshot_image(_snapshot()).image_jpeg == _JPEG
+
+
+def test_only_the_persons_own_check_waits_for_macos_without_a_limit(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """macOS can hold that one until its question is answered: it runs on its caller's thread."""
+    ran_on: list[str] = []
+
+    def _capture(window_id: int, **_kw: object) -> tuple[bytes, int, int]:
+        ran_on.append(threading.current_thread().name)
+        return _JPEG, 1280, 1008
+
+    monkeypatch.setattr(macos_ffi, "capture_window_jpeg", _capture)
+    assert capture_macos.measure_snapshot_image(_snapshot()).image_jpeg == _JPEG
+    live = capture_macos.capture_window_frame(_snapshot(), max_px=800, quality=60)
+    assert live.image_jpeg == _JPEG
+    assert ran_on[0] == threading.current_thread().name
+    assert ran_on[1].startswith(capture_bound.THREAD_NAME_PREFIX)
 
 
 def test_capture_degrades_when_persistence_fails(

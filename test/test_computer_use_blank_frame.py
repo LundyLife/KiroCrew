@@ -24,7 +24,13 @@ import pytest
 from computer_use_snapshot_macos_helpers import fakes_fixture  # noqa: F401 -- requested by name
 from test_computer_use_ffi import _H_IMAGE, _Fakes
 
-from kiro_crew.computer_use import capture_macos, capture_windows, macos_ffi, x11_capture
+from kiro_crew.computer_use import (
+    capture_bound,
+    capture_macos,
+    capture_windows,
+    macos_ffi,
+    x11_capture,
+)
 from kiro_crew.computer_use.types import (
     OMITTED_BLANK_FRAME,
     OMITTED_CAPTURE_FAILED,
@@ -33,6 +39,7 @@ from kiro_crew.computer_use.types import (
     ElementRec,
     Snapshot,
 )
+from kiro_crew.testing.wait import default_timeout
 
 # The ``fakes`` fixture replaces ctypes.CDLL and find_library, so the shared macOS
 # handle caches are put back after each test (see conftest.py).
@@ -419,6 +426,7 @@ class TestMacosSnapshotNamesTheBlankFrame:
         )
         _floor_monkeypatch.setattr(macos_ffi, "window_identity", lambda window_id: steady)
         _floor_monkeypatch.setattr(macos_ffi, "preflight_screen_capture", lambda: True)
+        _floor_monkeypatch.setattr(capture_bound, "CAPTURE_DEADLINE_SECS", default_timeout())
 
     def test_a_blank_frame_is_stamped_and_never_spooled(self, bf, spool, monkeypatch):
         def _blank(window_id, **kwargs):

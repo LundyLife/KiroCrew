@@ -4645,8 +4645,10 @@ client's transaction timeout (`UIA_TRANSACTION_TIMEOUT_MS`, 5 s), and
 a call into a window that does not answer is refused before it starts (see
 [A call into a window that does not answer](#a-call-into-a-window-that-does-not-answer)).
 A `PrintWindow` capture, which asks the window to paint itself, is not bounded by the
-OS, so it runs on a capture pool of its own and the dispatch waits for it at most
-`CAPTURE_DEADLINE_SECS` (see [A Windows capture never waits on a hung window](#a-windows-capture-never-waits-on-a-hung-window)).
+OS, and a macOS capture, which one system service makes, can take 30 s. So a capture runs
+on a pool of its own and the dispatch waits for it at most
+`CAPTURE_DEADLINE_SECS` (see [A Windows capture never waits on a hung window](#a-windows-capture-never-waits-on-a-hung-window)
+and [A macOS capture never waits on the capture service](#a-macos-capture-never-waits-on-the-capture-service)).
 That is why the pool is computer use's own:
 
 * **Not the default pool.** A few wedged desktop calls there would starve every
@@ -4694,7 +4696,8 @@ What the pool promises:
 * **A capture never holds a dispatch worker past its deadline.** The capture runs on
   `capture_bound.capture_executor()` (four `mc-capture` workers, also left out of the
   exit join), never on this pool, so a dispatch never waits on a worker of its own
-  pool. A capture given up on keeps its capture worker until the window answers.
+  pool. A capture given up on keeps its capture worker until the window, or on macOS the
+  capture service, answers.
 
 Pinned by `test/test_computer_use_dispatch_pool.py`: both call sites run on the pool,
 teardown still gets a `subprocess_executor()` worker while every dispatch worker is
@@ -7476,6 +7479,39 @@ Pinned by `test_computer_use_capture_bound.py` (the deadline, the late dispose a
 log line, the retry refusal, a walk refused while a capture is stuck, the queued cancel
 and the pool) and `test_computer_use_capture_windows_guards.py` (through
 `capture_snapshot_image`, the probe included).
+
+### A macOS capture never waits on the capture service
+
+One system service (`replayd`) makes the pictures of all windows for
+`CGWindowListCreateImage`, and it tells its clients apart by the path of their program
+alone. So when two processes of one Python program have taken a picture, they throw each
+other out of that service again and again, and neither gets a picture until one of them
+ends. One picture that the first one took long ago is enough. Two gateways of one
+installation are such a pair, and so are a gateway and a `kirocrew computer call`, which
+captures in its own process. Measured on macOS 26.7.4: a capture comes back after 30 s
+without a picture, the next one takes 30 s again, and four such reads at once kept every
+dispatch worker, so the gateway answered no other Computer Use call meanwhile.
+
+`capture_macos._encode_window` therefore runs the native call through
+`capture_bound.run_bounded`, as the Windows capture does, but with one key for all windows
+(`_ANY_WINDOW`), because the service that does not answer is the same for each:
+
+* **The read answers without its picture.** It waits `CAPTURE_DEADLINE_SECS` (5 s) at
+  most, a second capture of a window that moved included, and comes back with
+  `CAPTURE_FAILED_NOTE`. Until the late capture returns, 30 s after it began, every new
+  one is refused at once, of any window. So one capture worker is kept, or up to four
+  when reads began together.
+* **Pictures come again by themselves** once the other process has ended and the late
+  capture has returned.
+* **A healthy capture is far inside the deadline**: 11 to 53 ms. The first one of a
+  process can take longer when another process was cut off in the middle of its own: 1.0
+  to 17.6 s in 5 of 70 starts. Such a read can come back without its picture.
+* **The person's Run check has no such deadline.** macOS can hold that capture until its
+  question is answered, so with `may_ask` it stays on the check's own thread, which has
+  `MACOS_CHECK_TIMEOUT_SECS`.
+* **The log names window `0x0`**, which is the shared key.
+
+Pinned by `test_computer_use_capture.py` and `test_computer_use_capture_identity.py`.
 
 ### An app's own popups are not addressable surfaces
 
@@ -14788,7 +14824,7 @@ Pinned by `test_desktop_agent_drawing_items.py`, `test_desktop_agent_drawing_chi
 | `computer_use/windows_program_identity.py` | Whether a window's program file may satisfy `allowed_apps` on Windows: the reported path naming itself, the installed-program verdict, the elevated and 32-bit gateway facts, the system window host test, and the refusal texts |
 | `computer_use/snapshot_windows.py` | Iterative bounded UIA walk of the one window it names (`_WalkReads`), UIA role vocabulary, window-local frames, truncation flags, the index lookup (`addressed`, and `addressed_chain` with the path to the window), and the checks a walk or lookup runs first (`_answering`: the gate, liveness, the probe, a timed-out read refused) |
 | `computer_use/capture_windows.py` | `PW_RENDERFULLCONTENT` into a 32bpp DIB sized to what the window renders + GDI+ JPEG encode (`capture_window_frame`, in memory), with pixel validation because a blank capture reports success. No `BitBlt` fallback: it reads the screen. A layered window is never captured |
-| `computer_use/capture_bound.py` | The capture deadline: `run_bounded` on its own pool (`capture_executor`, four `mc-capture` workers, left out of the exit join), the late-result dispose and its log line, and the capture's entry in the window gate |
+| `computer_use/capture_bound.py` | The capture deadline on Windows and macOS: `run_bounded` on its own pool (`capture_executor`, four `mc-capture` workers, left out of the exit join), the late-result dispose and its log line, and the capture's entry in the window gate |
 | `computer_use/stuck_windows.py` | The one gate per window, platform-free: an entry held by every call into a window until its native call returns, the refusal of a new call into a window whose earlier call was given up or has run `STUCK_AFTER_SECS`, counted again from each page of a scroll (`answered`), and `ERR_NOT_RESPONDING` |
 | `computer_use/windows_rights_by_open.py` | Whether this account holds a right on a path whose security descriptor it may not read, asked by opening the path once per right with `NtOpenFile`; unknown when the backup or restore privilege is enabled. Also which privileges the token holds |
 | `computer_use/launch_windows.py` | `computer_launch_app`'s Windows resolver: the `App Paths` catalog (read including the writable hive) verified against protected install roots + a basename match, the shell-target refusal, and the no-arguments spawn that asks for its window without activation; `installed_program_verdict`, the one owner of "is this a program file this account cannot change", shared with the allowed-apps identity check |

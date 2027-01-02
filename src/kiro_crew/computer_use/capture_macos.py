@@ -68,7 +68,14 @@ from dataclasses import replace
 from typing import Callable
 
 from kiro_crew import platform_compat
-from kiro_crew.computer_use import capture_identity, floors, macos_ffi, other_space_macos, spool
+from kiro_crew.computer_use import (
+    capture_bound,
+    capture_identity,
+    floors,
+    macos_ffi,
+    other_space_macos,
+    spool,
+)
 from kiro_crew.computer_use.blank_frame import BlankFrame
 from kiro_crew.computer_use.capture_identity import WindowIdentity
 from kiro_crew.computer_use.types import (
@@ -106,6 +113,11 @@ _TIMESTAMP_SCALE = 1000
 #: more and its printed scale does not match the image the model reads: a point it
 #: takes off the image lands short of the control.
 SCREENSHOT_PIXEL_BUDGET = 1_150_000
+
+#: The window number that the time limit counts every capture under. One service of macOS
+#: makes the pictures of all windows, so when it gives no answer for one it gives none
+#: for any. No window has the number 0.
+_ANY_WINDOW = 0
 
 
 def budget_long_edge(bounds: "tuple[float, float, float, float] | None", max_px: int) -> int:
@@ -222,9 +234,9 @@ def capture_snapshot_image(
     ``OMITTED_BLANK_FRAME`` when the captured pixels showed one colour or nothing at
     all (:mod:`blank_frame`);
     ``OMITTED_CAPTURE_FAILED`` when the capture or encode produced no bytes (a closed
-    window yields a NULL image, verified, not a crash), or persisting failed. The
-    same retry-loop reasoning as the secure note applies to a failure the model
-    cannot see.
+    window yields a NULL image, verified, not a crash) or ran out of time, or persisting
+    failed. The same retry-loop reasoning as the secure note applies to a failure the
+    model cannot see.
 
     Never raises. The accessibility tree is the primary channel, so a capture
     failure must degrade the result rather than fail the observation.
@@ -277,9 +289,11 @@ def capture_window_frame(
     if snap.image_omitted or not floors.screenshot_permitted(snap):
         return snap
 
+    # One time limit for the capture and for the second one of a window that moved.
+    ends = None if may_ask else time.monotonic() + capture_bound.CAPTURE_DEADLINE_SECS
     frame = capture_identity.capture_unchanged(
         lambda: _window_identity(snap.app.window_id),
-        lambda: _encode_window(snap.app, max_px=max_px, quality=quality),
+        lambda: _encode_window(snap.app, max_px=max_px, quality=quality, ends=ends),
         pid=snap.app.pid,
     )
     if frame is None:
@@ -338,7 +352,9 @@ def _window_identity(window_id: int) -> "WindowIdentity | None":
         return None
 
 
-def _encode_window(app: AppRef, *, max_px: int, quality: int) -> tuple[bytes, int, int, str]:
+def _encode_window(
+    app: AppRef, *, max_px: int, quality: int, ends: float | None
+) -> tuple[bytes, int, int, str]:
     """Capture + encode one window. Returns ``(bytes, width, height, omitted)``.
 
     *omitted* is the ``OMITTED_*`` code when there are no bytes: a blank frame, or any
@@ -348,13 +364,29 @@ def _encode_window(app: AppRef, *, max_px: int, quality: int) -> tuple[bytes, in
     schemas validate agent input, but this function is also reachable from config,
     and a zero or negative ``max_px`` handed to ImageIO would produce either a
     degenerate image or an unbounded one.
+
+    macOS can hold every capture of this process for 30 seconds and then give no
+    picture: two processes of one Python program that take pictures throw each other
+    out of its capture service, again and again. So a capture is given up at *ends* on
+    the monotonic clock, and until it returns no other one starts. Without *ends* it
+    has no limit: that is the capture that may ask, which macOS holds until the person
+    has answered.
     """
     clamped_px = max(MIN_SCREENSHOT_MAX_PX, min(int(max_px), MAX_SCREENSHOT_MAX_PX))
     clamped_quality = max(1, min(int(quality), 100)) / _QUALITY_SCALE
-    try:
-        raw, width, height = macos_ffi.capture_window_jpeg(
+
+    def take() -> tuple[bytes, int, int]:
+        return macos_ffi.capture_window_jpeg(
             app.window_id, max_px=clamped_px, quality=clamped_quality
         )
+
+    try:
+        if ends is None:
+            raw, width, height = take()
+        else:
+            raw, width, height = capture_bound.run_bounded(
+                _ANY_WINDOW, take, lambda _late: None, deadline=ends - time.monotonic()
+            )
     except BlankFrame:
         logger.debug("window capture of %s produced a blank frame", app.label)
         return b"", 0, 0, OMITTED_BLANK_FRAME

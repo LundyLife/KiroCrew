@@ -2,11 +2,13 @@
 
 A capture asks another program for pixels. On Windows ``PrintWindow`` asks the target
 window to paint itself, so a window whose thread has stopped answering holds the call
-for as long as it stays stuck, and nothing in the OS bounds that call. The image is
-corroboration for a tree the walk already holds, so an observation must not wait on
-it: :func:`run_bounded` runs the capture on a worker of this module's own pool and
-waits at most :data:`CAPTURE_DEADLINE_SECS`. Past that the caller gets
-:class:`CaptureTimedOut` and returns the tree with the capture-failed note.
+for as long as it stays stuck, and nothing in the OS bounds that call. On macOS one
+service makes the pictures of all windows, and it can hold every call for 30 seconds
+(``capture_macos._encode_window``). The image is corroboration for a tree the walk
+already holds, so an observation must not wait on it: :func:`run_bounded` runs the
+capture on a worker of this module's own pool and waits at most
+:data:`CAPTURE_DEADLINE_SECS`. Past that the caller gets :class:`CaptureTimedOut` and
+returns the tree with the capture-failed note.
 
 A native call cannot be stopped once it has started, so the late capture keeps its
 worker until the window answers. Its result is then disposed of and never used, and the
@@ -164,8 +166,9 @@ def run_bounded(
 ) -> _T:
     """Run *work* on the capture pool and return its result within *deadline* seconds.
 
-    *key* names the window being captured. *dispose* frees a result that arrives after
-    the caller gave up, and is never called on a result the caller received.
+    *key* names the window being captured; macOS has one key for all windows. *dispose*
+    frees a result that arrives after the caller gave up, and is never called on a result
+    the caller received.
 
     Raises :class:`CaptureTimedOut` when the deadline passes first, or at once when
     window *key*'s gate refuses a new call (:func:`stuck_windows.enter`). An exception
