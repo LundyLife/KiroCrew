@@ -688,6 +688,23 @@ Six more CI reds added two shapes to the ones above:
   (`MISSING_FILE_RETRY_MS`, `RUNTIME_POLL_MS`, `CACHE_WARM_BOUND_MS`), never a literal
   that silently stops matching when the value changes. Every case starts from reset
   mocks and restored window stubs, so a file never passes only in file order.
+- **A position measurement reads a row the test itself holds still.** A roster
+  orders its rows by live data (the open Bot's row moves to the top of the
+  unstarred rows when its recency advances), so a spec that reads a row's position
+  over time measures a row its own mock made, by name, in a place live data cannot
+  change: a starred row, since starred rows lead in their own order. A mock row
+  copied from a real one also drops its `projections`, which win over the fields
+  set on the row, and the spec asserts the row draws as starred. "The first
+  row" names whichever row is on top in that frame, so a re-sort in the middle of a
+  move reads as the move turning back:
+
+  ```ts
+  // WRONG: the real Bot's greeting lifts its row whenever it arrives.
+  document.querySelector('[data-member-row]')!.getBoundingClientRect().y
+  // RIGHT: the mock stars `list-bot-0` (`bot-list-modes.spec.ts`), and the
+  // measurement follows that row.
+  document.querySelector('[data-member-row="list-bot-0"]')!.getBoundingClientRect().y
+  ```
 - **A placeholder row is not a settled search.** `FilePickerMenu` keeps the PREVIOUS
   payload's rows on screen (`placeholderData`) while a re-rooted query is in flight,
   and a row's rendered name is root-independent, so `findByText('main.ts')` resolves

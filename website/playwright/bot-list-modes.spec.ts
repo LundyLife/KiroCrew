@@ -9,7 +9,11 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
  * `MembersPage.rosterFloat.test.tsx` covers the rest.
  */
 
-/** The real roster plus `n` made-up Bots, so nothing is written to the shared gateway. */
+/**
+ * The real roster plus `n` made-up Bots, so nothing is written to the shared
+ * gateway. `list-bot-0` is starred: starred rows lead in their own order, so a
+ * real Bot's row that moves as its recency advances never moves this one.
+ */
 async function openBots(page: Page, n = 3) {
   await page.addInitScript(() => localStorage.setItem('mc-onboarded', '1'))
   await page.route(url => url.pathname === '/v1/crew/owner/bots' || url.pathname === '/api/members', async route => {
@@ -17,8 +21,9 @@ async function openBots(page: Page, n = 3) {
     const response = await route.fetch()
     const body = await response.json()
     const extra = Array.from({ length: n }, (_, i) => ({
-      ...body.members[0], name: `list-bot-${i}`, slug: `list-bot-${i}`, display_name: `List bot ${i}`,
-      slot_key: `member-list-bot-${i}`, bound: false, running: false, starred: false, has_dm_message: true, last_active_ts: 1000 - i,
+      // A copied projection would win over the fields set here, `starred` among them.
+      ...body.members[0], projections: undefined, name: `list-bot-${i}`, slug: `list-bot-${i}`, display_name: `List bot ${i}`,
+      slot_key: `member-list-bot-${i}`, bound: false, running: false, starred: i === 0, star_order: i === 0 ? 1 : 0, has_dm_message: true, last_active_ts: 1000 - i,
     }))
     await route.fulfill({ response, json: { ...body, members: [...body.members, ...extra] } })
   })
@@ -47,15 +52,17 @@ test.describe('The Bot list, compact on hover and full when pinned', () => {
     await expect(list(page)).toHaveAttribute('data-mode', 'floating')
     await expect(page.getByTestId('member-compact-new')).toBeVisible()
     await expect(page.getByTestId('member-add')).not.toBeInViewport()
+    // The measured row stays put under a re-sort only while it is starred.
+    await expect(page.getByTestId('member-star-list-bot-0')).toHaveAttribute('aria-pressed', 'true')
     const button = page.getByTestId('member-roster-hide')
     const before = await box(button)
-    // Every painted frame of the move: the search's and the first row's top.
+    // Every painted frame of the move: the search's and the starred made-up row's top.
     const tops = await page.evaluate(() => new Promise<number[][]>(resolve => {
       const at = (s: string) => document.querySelector(`[data-testid="member-roster"] ${s}`)!.getBoundingClientRect()
       const seen: number[][] = []
       let quiet = 0
       const frame = () => {
-        const now = [at('[data-testid="member-roster-hide"]').x, at('[data-testid="search-field-glass"]').y, at('[data-member-row]').y]
+        const now = [at('[data-testid="member-roster-hide"]').x, at('[data-testid="search-field-glass"]').y, at('[data-member-row="list-bot-0"]').y]
         quiet = seen.length > 1 && now.every((v, i) => v === seen[seen.length - 1][i]) ? quiet + 1 : 0
         seen.push(now)
         if (quiet > 20 && seen.length > 30) resolve(seen)
